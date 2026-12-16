@@ -44,5 +44,12 @@ app.add_exception_handler(
 )
 
 
-app.include_router(root.router)
-app.include_router(health.router)
+app.include_router(
+    root.router,
+    prefix=settings.API_PREFIX
+)
+
+app.include_router(
+    health.router,
+    prefix=settings.API_PREFIX
+)

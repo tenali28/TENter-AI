@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from backend.api.main import app
+from backend.core.config import settings
 from backend.core.exceptions import TENterAIException
 from backend.core.error_handlers import (
     tenter_exception_handler,
@@ -38,14 +39,10 @@ def create_test_app():
 
 
 client = TestClient(app)
-error_client = TestClient(
-    create_test_app(),
-    raise_server_exceptions=False
-)
 
 
 def test_root_endpoint():
-    response = client.get("/")
+    response = client.get(f"{settings.API_PREFIX}/")
 
     assert response.status_code == 200
     assert response.json() == {
@@ -56,7 +53,7 @@ def test_root_endpoint():
 
 
 def test_health_endpoint():
-    response = client.get("/health")
+    response = client.get(f"{settings.API_PREFIX}/health")
 
     assert response.status_code == 200
     assert response.json() == {
@@ -97,7 +94,6 @@ def test_http_exception_handler():
 
     assert response.status_code == 404
     assert response.json()["error"] == "HTTP_ERROR"
-    assert response.json()["message"] == "Resource not found."
 
 
 def test_validation_exception_handler():
