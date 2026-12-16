@@ -1,4 +1,6 @@
 
+import uuid
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from fastapi.exceptions import RequestValidationError
@@ -147,6 +149,8 @@ def test_request_ids_are_unique():
     second_id = second_response.headers["X-Request-ID"]
 
     assert first_id != second_id
+
+
 def test_database_health_endpoint():
     response = client.get(
         f"{settings.API_PREFIX}/database/health"
@@ -158,3 +162,119 @@ def test_database_health_endpoint():
         "database": "PostgreSQL",
         "message": "Database connection is healthy."
     }
+
+
+def test_user_registration():
+    email = f"newuser-{uuid.uuid4().hex}@example.com"
+
+    response = client.post(
+        f"{settings.API_PREFIX}/auth/register",
+        json={
+            "email": email,
+            "full_name": "Test User",
+            "password": "StrongPassword123!"
+        }
+    )
+
+    assert response.status_code == 201
+
+    data = response.json()
+
+    assert data["email"] == email
+    assert data["full_name"] == "Test User"
+    assert "id" in data
+    assert "hashed_password" not in data
+    assert "password" not in data
+
+
+def test_duplicate_user_registration():
+    email = f"duplicate-{uuid.uuid4().hex}@example.com"
+
+    user_data = {
+        "email": email,
+        "full_name": "Duplicate User",
+        "password": "StrongPassword123!"
+    }
+
+    first_response = client.post(
+        f"{settings.API_PREFIX}/auth/register",
+        json=user_data
+    )
+
+    second_response = client.post(
+        f"{settings.API_PREFIX}/auth/register",
+        json=user_data
+    )
+
+    assert first_response.status_code == 201
+    assert second_response.status_code == 409
+    assert second_response.json()["error"] == "EMAIL_ALREADY_REGISTERED"
+
+
+def test_registration_rejects_short_password():
+    response = client.post(
+        f"{settings.API_PREFIX}/auth/register",
+        json={
+            "email": f"shortpass-{uuid.uuid4().hex}@example.com",
+            "full_name": "Short Password",
+            "password": "123"
+        }
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"] == "VALIDATION_ERROR"
+
+
+def test_user_login():
+    email = f"loginuser-{uuid.uuid4().hex}@example.com"
+
+    registration_response = client.post(
+        f"{settings.API_PREFIX}/auth/register",
+        json={
+            "email": email,
+            "full_name": "Login User",
+            "password": "StrongPassword123!"
+        }
+    )
+
+    assert registration_response.status_code == 201
+
+    login_response = client.post(
+        f"{settings.API_PREFIX}/auth/login",
+        json={
+            "email": email,
+            "password": "StrongPassword123!"
+        }
+    )
+
+    assert login_response.status_code == 200
+
+    data = login_response.json()
+
+    assert "access_token" in data
+    assert data["token_type"] == "bearer"
+
+
+def test_login_with_incorrect_password():
+    response = client.post(
+        f"{settings.API_PREFIX}/auth/login",
+        json={
+            "email": "newuser@example.com",
+            "password": "WrongPassword123!"
+        }
+    )
+
+    assert response.status_code == 401
+    assert response.json()["message"] == "Incorrect email or password."
+
+
+def test_login_with_unknown_email():
+    response = client.post(
+        f"{settings.API_PREFIX}/auth/login",
+        json={
+            "email": "unknown@example.com",
+            "password": "StrongPassword123!"
+        }
+    )
+
+    assert response.status_code == 401

@@ -1,11 +1,22 @@
 
-from sqlalchemy import text
+from fastapi.testclient import TestClient
 
-from backend.database.session import engine
+from backend.api.main import app
+from backend.core.config import settings
+
+
+client = TestClient(app)
 
 
 def test_database_connection():
-    with engine.connect() as connection:
-        result = connection.execute(text("SELECT 1"))
+    response = client.get(
+        f"{settings.API_PREFIX}/database/health"
+    )
 
-        assert result.scalar() == 1
+    assert response.status_code == 200
+
+    assert response.json() == {
+        "status": "connected",
+        "database": "PostgreSQL",
+        "message": "Database connection is healthy."
+    }
