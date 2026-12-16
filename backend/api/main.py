@@ -1,4 +1,3 @@
-
 import logging
 
 from fastapi import FastAPI
@@ -14,7 +13,14 @@ from backend.core.error_handlers import (
     unexpected_exception_handler
 )
 
-from backend.api.routes import root, health, database, auth, admin
+from backend.api.routes import (
+    root,
+    health,
+    database,
+    auth,
+    admin,
+    documents
+)
 from backend.middleware.request_logging import RequestLoggingMiddleware
 
 
@@ -78,5 +84,10 @@ app.include_router(
 
 app.include_router(
     admin.router,
+    prefix=settings.API_PREFIX
+)
+
+app.include_router(
+    documents.router,
     prefix=settings.API_PREFIX
 )
