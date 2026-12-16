@@ -1,6 +1,8 @@
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.api.main import app
 from backend.core.config import settings
@@ -11,8 +13,6 @@ from backend.core.error_handlers import (
     validation_exception_handler,
     unexpected_exception_handler
 )
-from fastapi.exceptions import RequestValidationError
-from starlette.exceptions import HTTPException as StarletteHTTPException
 
 
 def create_test_app():
@@ -126,3 +126,24 @@ def test_unexpected_exception_handler():
 
     assert response.status_code == 500
     assert response.json()["error"] == "INTERNAL_SERVER_ERROR"
+
+
+def test_request_logging_headers():
+    response = client.get(f"{settings.API_PREFIX}/health")
+
+    assert response.status_code == 200
+    assert "X-Request-ID" in response.headers
+    assert "X-Process-Time" in response.headers
+
+    assert len(response.headers["X-Request-ID"]) == 36
+    assert float(response.headers["X-Process-Time"]) >= 0
+
+
+def test_request_ids_are_unique():
+    first_response = client.get(f"{settings.API_PREFIX}/health")
+    second_response = client.get(f"{settings.API_PREFIX}/health")
+
+    first_id = first_response.headers["X-Request-ID"]
+    second_id = second_response.headers["X-Request-ID"]
+
+    assert first_id != second_id

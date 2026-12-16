@@ -1,4 +1,6 @@
 
+import logging
+
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -13,6 +15,13 @@ from backend.core.error_handlers import (
 )
 
 from backend.api.routes import root, health
+from backend.middleware.request_logging import RequestLoggingMiddleware
+
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s"
+)
 
 
 app = FastAPI(
@@ -21,6 +30,9 @@ app = FastAPI(
     version=settings.APP_VERSION,
     debug=settings.DEBUG
 )
+
+
+app.add_middleware(RequestLoggingMiddleware)
 
 
 app.add_exception_handler(
