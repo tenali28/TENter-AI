@@ -6,11 +6,13 @@ from backend.api.schemas.user import (
     UserCreate,
     UserResponse,
     UserLogin,
-    TokenResponse
+    TokenResponse,
+    PasswordChange
 )
 from backend.authentication.service import (
     register_user,
-    authenticate_user
+    authenticate_user,
+    change_user_password
 )
 from backend.authentication.dependencies import get_current_user
 from backend.database.models.user import User
@@ -69,3 +71,23 @@ def get_profile(
     current_user: User = Depends(get_current_user)
 ):
     return current_user
+
+
+@router.patch(
+    "/password"
+)
+def change_password(
+    password_data: PasswordChange,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    change_user_password(
+        db=db,
+        user=current_user,
+        current_password=password_data.current_password,
+        new_password=password_data.new_password
+    )
+
+    return {
+        "message": "Password changed successfully. Please log in again."
+    }

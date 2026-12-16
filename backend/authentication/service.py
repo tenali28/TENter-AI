@@ -82,4 +82,46 @@ def authenticate_user(
     ):
         return None
 
-    return create_access_token(str(user.id))
+    return create_access_token(
+        subject=str(user.id),
+        token_version=user.token_version
+    )
+
+
+def change_user_password(
+    db: Session,
+    user: User,
+    current_password: str,
+    new_password: str
+) -> None:
+
+    if not verify_password(
+        current_password,
+        user.hashed_password
+    ):
+        raise TENterAIException(
+            status_code=400,
+            error="INCORRECT_CURRENT_PASSWORD",
+            message="The current password is incorrect."
+        )
+
+    if verify_password(
+        new_password,
+        user.hashed_password
+    ):
+        raise TENterAIException(
+            status_code=400,
+            error="PASSWORD_UNCHANGED",
+            message="The new password must be different from the current password."
+        )
+
+    try:
+        user.hashed_password = hash_password(new_password)
+        user.token_version += 1
+
+        db.commit()
+        db.refresh(user)
+
+    except Exception:
+        db.rollback()
+        raise

@@ -33,8 +33,9 @@ def get_current_user(
         payload = decode_access_token(credentials.credentials)
 
         user_id = payload.get("sub")
+        token_version = payload.get("ver")
 
-        if not user_id:
+        if not user_id or not isinstance(token_version, int):
             raise credentials_exception
 
         parsed_user_id = uuid.UUID(user_id)
@@ -52,7 +53,11 @@ def get_current_user(
         )
     )
 
-    if user is None or not user.is_active:
+    if (
+        user is None
+        or not user.is_active
+        or token_version != user.token_version
+    ):
         raise credentials_exception
 
     return user

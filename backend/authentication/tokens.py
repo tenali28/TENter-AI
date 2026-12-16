@@ -8,7 +8,8 @@ from backend.core.config import settings
 
 def create_access_token(
     subject: str,
-    expires_delta: timedelta | None = None
+    expires_delta: timedelta | None = None,
+    token_version: int = 0
 ) -> str:
 
     if not settings.JWT_SECRET_KEY:
@@ -26,6 +27,7 @@ def create_access_token(
 
     payload = {
         "sub": subject,
+        "ver": token_version,
         "iat": now,
         "exp": expire
     }

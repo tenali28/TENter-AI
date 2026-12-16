@@ -2,7 +2,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Enum, String, Uuid, func
+from sqlalchemy import Boolean, DateTime, Enum, Integer, String, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.authentication.roles import UserRole
@@ -46,6 +46,13 @@ class User(Base):
         ),
         default=UserRole.EMPLOYEE,
         server_default=UserRole.EMPLOYEE.value,
+        nullable=False
+    )
+
+    token_version: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default="0",
         nullable=False
     )
 
