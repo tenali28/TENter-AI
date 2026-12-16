@@ -3,23 +3,20 @@ import uuid
 
 import jwt
 from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.authentication.tokens import decode_access_token
-from backend.core.config import settings
 from backend.database.models.user import User
 from backend.database.session import get_db
 
 
-oauth2_scheme = OAuth2PasswordBearer(
-    tokenUrl=f"{settings.API_PREFIX}/auth/login"
-)
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db)
 ) -> User:
 
@@ -29,8 +26,11 @@ def get_current_user(
         headers={"WWW-Authenticate": "Bearer"}
     )
 
+    if credentials is None:
+        raise credentials_exception
+
     try:
-        payload = decode_access_token(token)
+        payload = decode_access_token(credentials.credentials)
 
         user_id = payload.get("sub")
 

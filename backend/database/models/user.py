@@ -2,9 +2,10 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, String, Uuid, func
+from sqlalchemy import Boolean, DateTime, Enum, String, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 
+from backend.authentication.roles import UserRole
 from backend.database.base import Base
 
 
@@ -31,6 +32,20 @@ class User(Base):
 
     hashed_password: Mapped[str] = mapped_column(
         String(255),
+        nullable=False
+    )
+
+    role: Mapped[UserRole] = mapped_column(
+        Enum(
+            UserRole,
+            name="user_role",
+            native_enum=False,
+            values_callable=lambda enum_class: [
+                role.value for role in enum_class
+            ]
+        ),
+        default=UserRole.EMPLOYEE,
+        server_default=UserRole.EMPLOYEE.value,
         nullable=False
     )
 
