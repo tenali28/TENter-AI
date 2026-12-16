@@ -14,7 +14,7 @@ from backend.core.error_handlers import (
     unexpected_exception_handler
 )
 
-from backend.api.routes import root, health
+from backend.api.routes import root, health, database
 from backend.middleware.request_logging import RequestLoggingMiddleware
 
 
@@ -63,5 +63,10 @@ app.include_router(
 
 app.include_router(
     health.router,
+    prefix=settings.API_PREFIX
+)
+
+app.include_router(
+    database.router,
     prefix=settings.API_PREFIX
 )

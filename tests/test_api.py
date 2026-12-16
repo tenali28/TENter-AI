@@ -147,3 +147,14 @@ def test_request_ids_are_unique():
     second_id = second_response.headers["X-Request-ID"]
 
     assert first_id != second_id
+def test_database_health_endpoint():
+    response = client.get(
+        f"{settings.API_PREFIX}/database/health"
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "connected",
+        "database": "PostgreSQL",
+        "message": "Database connection is healthy."
+    }
