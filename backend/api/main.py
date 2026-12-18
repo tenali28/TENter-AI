@@ -1,3 +1,4 @@
+
 import logging
 
 from fastapi import FastAPI
@@ -19,8 +20,10 @@ from backend.api.routes import (
     database,
     auth,
     admin,
-    documents
+    documents,
+    agents
 )
+
 from backend.middleware.request_logging import RequestLoggingMiddleware
 
 
@@ -89,5 +92,10 @@ app.include_router(
 
 app.include_router(
     documents.router,
+    prefix=settings.API_PREFIX
+)
+
+app.include_router(
+    agents.router,
     prefix=settings.API_PREFIX
 )

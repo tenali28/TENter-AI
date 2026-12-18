@@ -12,3 +12,14 @@ __pycache__/
 
 # Uploaded documents and generated storage
 storage/
+
+# Generated AI/ML outputs and workflow state
+artifacts/
+
+# Local datasets (raw and processed)
+datasets/
+
+# Generated analysis outputs
+/category_28_output.txt
+/march24_coverage_output.txt
+/march24_excluded_metadata.txt
