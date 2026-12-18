@@ -44,32 +44,105 @@ def load_documents(input_path):
     return documents
 
 
-def find_chunk_end(text, start, chunk_size):
-    proposed_end = min(start + chunk_size, len(text))
-
-    if proposed_end == len(text):
-        return proposed_end
-
-    minimum_end = start + int(chunk_size * 0.6)
-
-    boundary_positions = [
-        text.rfind("\n\n", start, proposed_end),
-        text.rfind("\n", start, proposed_end),
-        text.rfind(". ", start, proposed_end),
-        text.rfind("? ", start, proposed_end),
-        text.rfind("! ", start, proposed_end),
+def split_into_blocks(text):
+    return [
+        block.strip()
+        for block in text.split("\n\n")
+        if block.strip()
     ]
 
-    valid_positions = [
-        position
-        for position in boundary_positions
-        if position >= minimum_end
-    ]
 
-    if valid_positions:
-        return max(valid_positions) + 1
+def is_markdown_table(lines):
+    return (
+        len(lines) >= 2
+        and "|" in lines[0]
+        and "|" in lines[1]
+        and all(
+            character in "|-: "
+            for character in lines[1]
+        )
+    )
 
-    return proposed_end
+
+def split_markdown_table(lines, chunk_size):
+    header = lines[:2]
+    rows = lines[2:]
+
+    header_text = "\n".join(header)
+
+    if len(header_text) >= chunk_size:
+        return split_oversized_lines(lines, chunk_size, 0)
+
+    chunks = []
+    current_rows = []
+    current_length = len(header_text) + 1
+
+    for row in rows:
+        row_length = len(row) + 1
+
+        if current_rows and current_length + row_length > chunk_size:
+            chunks.append(
+                header_text + "\n" + "\n".join(current_rows)
+            )
+
+            current_rows = []
+            current_length = len(header_text) + 1
+
+        current_rows.append(row)
+        current_length += row_length
+
+    if current_rows:
+        chunks.append(
+            header_text + "\n" + "\n".join(current_rows)
+        )
+
+    return chunks
+
+
+def split_oversized_lines(lines, chunk_size, overlap):
+    chunks = []
+    current_lines = []
+    current_length = 0
+
+    for line in lines:
+        line_length = len(line) + 1
+
+        if current_lines and current_length + line_length > chunk_size:
+            chunks.append("\n".join(current_lines))
+
+            overlap_lines = []
+            overlap_length = 0
+
+            for previous_line in reversed(current_lines):
+                if overlap_length + len(previous_line) + 1 > overlap:
+                    break
+
+                overlap_lines.insert(0, previous_line)
+                overlap_length += len(previous_line) + 1
+
+            current_lines = overlap_lines
+            current_length = overlap_length
+
+        current_lines.append(line)
+        current_length += line_length
+
+    if current_lines:
+        chunks.append("\n".join(current_lines))
+
+    return chunks
+
+
+def split_oversized_block(block, chunk_size, overlap):
+    lines = block.splitlines()
+
+    if is_markdown_table(lines):
+        return split_markdown_table(lines, chunk_size)
+
+    return split_oversized_lines(
+        lines,
+        chunk_size,
+        overlap
+    )
 
 
 def create_text_chunks(text, chunk_size, overlap):
@@ -78,78 +151,90 @@ def create_text_chunks(text, chunk_size, overlap):
     if not text.strip():
         return chunks
 
-    start = 0
-    text_length = len(text)
+    blocks = split_into_blocks(text)
+    current_blocks = []
+    current_length = 0
 
-    while start < text_length:
-        end = find_chunk_end(
-            text,
-            start,
-            chunk_size
-        )
+    for block in blocks:
+        block_length = len(block)
 
-        chunk_text = text[start:end].strip()
+        if block_length > chunk_size:
+            if current_blocks:
+                chunks.append("\n\n".join(current_blocks))
+                current_blocks = []
+                current_length = 0
 
-        if chunk_text:
-            chunks.append({
-                "start": start,
-                "end": end,
-                "text": chunk_text
-            })
-
-        if end >= text_length:
-            break
-
-        next_start = end - overlap
-
-        if next_start <= start:
-            next_start = end
-
-        start = next_start
-
-    return chunks
-
-
-def get_source_sections(sections, chunk_start, chunk_end):
-    source_sections = []
-    current_position = 0
-
-    for section in sections:
-        section_text = section.get("text", "")
-
-        section_start = current_position
-        section_end = section_start + len(section_text)
+            chunks.extend(
+                split_oversized_block(
+                    block,
+                    chunk_size,
+                    overlap
+                )
+            )
+            continue
 
         if (
-            section_start < chunk_end
-            and section_end > chunk_start
+            current_blocks
+            and current_length + block_length + 2 > chunk_size
         ):
-            source_sections.append(
-                section.get("section_number")
-            )
+            chunks.append("\n\n".join(current_blocks))
 
-        current_position = section_end + 2
+            previous_text = chunks[-1]
+            overlap_text = previous_text[-overlap:] if overlap else ""
 
-    return source_sections
+            current_blocks = [overlap_text] if overlap_text else []
+            current_length = len(overlap_text)
+
+        current_blocks.append(block)
+        current_length += block_length + 2
+
+    if current_blocks:
+        chunks.append("\n\n".join(current_blocks))
+
+    return [
+        chunk.strip()
+        for chunk in chunks
+        if chunk.strip()
+    ]
 
 
 def process_document(document, chunk_size, overlap):
-    extracted_text = document.get("extracted_text", "")
+    sections = document.get("sections", [])
+    section_chunks = []
 
-    text_chunks = create_text_chunks(
-        extracted_text,
-        chunk_size,
-        overlap
-    )
+    if sections:
+        for section in sections:
+            section_text = section.get("text", "")
+
+            if not section_text.strip():
+                continue
+
+            for chunk_text in create_text_chunks(
+                section_text,
+                chunk_size,
+                overlap
+            ):
+                section_chunks.append({
+                    "text": chunk_text,
+                    "source_sections": [
+                        section.get("section_number")
+                    ]
+                })
+    else:
+        for chunk_text in create_text_chunks(
+            document.get("extracted_text", ""),
+            chunk_size,
+            overlap
+        ):
+            section_chunks.append({
+                "text": chunk_text,
+                "source_sections": []
+            })
 
     output_chunks = []
 
-    for index, chunk in enumerate(text_chunks, start=1):
-        source_sections = get_source_sections(
-            document.get("sections", []),
-            chunk["start"],
-            chunk["end"]
-        )
+    for index, chunk in enumerate(section_chunks, start=1):
+        chunk_text = chunk["text"]
 
         output_chunks.append({
             "chunk_id": (
@@ -159,11 +244,9 @@ def process_document(document, chunk_size, overlap):
             "source_path": document.get("source_path"),
             "file_type": document.get("file_type"),
             "chunk_index": index,
-            "start_character": chunk["start"],
-            "end_character": chunk["end"],
-            "character_count": len(chunk["text"]),
-            "source_sections": source_sections,
-            "text": chunk["text"]
+            "character_count": len(chunk_text),
+            "source_sections": chunk["source_sections"],
+            "text": chunk_text
         })
 
     return output_chunks
@@ -171,31 +254,20 @@ def process_document(document, chunk_size, overlap):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Split extracted documents into overlapping text chunks."
+        description="Split extracted documents into section-aware text chunks."
     )
 
-    parser.add_argument(
-        "--input",
-        type=Path,
-        default=INPUT_PATH
-    )
+    parser.add_argument("--input", type=Path, default=INPUT_PATH)
+    parser.add_argument("--output", type=Path, default=OUTPUT_PATH)
+    parser.add_argument("--chunk-size", type=int, default=DEFAULT_CHUNK_SIZE)
+    parser.add_argument("--overlap", type=int, default=DEFAULT_OVERLAP)
 
     parser.add_argument(
-        "--output",
-        type=Path,
-        default=OUTPUT_PATH
-    )
-
-    parser.add_argument(
-        "--chunk-size",
-        type=int,
-        default=DEFAULT_CHUNK_SIZE
-    )
-
-    parser.add_argument(
-        "--overlap",
-        type=int,
-        default=DEFAULT_OVERLAP
+        "--include-files",
+        nargs="+",
+        default=None,
+        metavar="FILENAME",
+        help="Only process the specified source filenames."
     )
 
     args = parser.parse_args()
@@ -210,52 +282,71 @@ def main():
 
     documents = load_documents(args.input)
 
+    if args.include_files:
+        requested_files = set(args.include_files)
+
+        available_files = {
+            document.get("source_file")
+            for document in documents
+        }
+
+        missing_files = requested_files - available_files
+
+        if missing_files:
+            parser.error(
+                "Requested source files not found: "
+                + ", ".join(sorted(missing_files))
+            )
+
+        documents = [
+            document
+            for document in documents
+            if document.get("source_file") in requested_files
+        ]
+
+    output_chunks = []
+    processed_documents = 0
+    skipped_documents = 0
+
+    for document in documents:
+        if document.get("status") != "success":
+            skipped_documents += 1
+            continue
+
+        chunks = process_document(
+            document,
+            args.chunk_size,
+            args.overlap
+        )
+
+        if not chunks:
+            skipped_documents += 1
+            continue
+
+        output_chunks.extend(chunks)
+        processed_documents += 1
+
+        print(
+            f"[CHUNKED] {document['source_file']} | "
+            f"{len(chunks)} chunks"
+        )
+
     args.output.parent.mkdir(
         parents=True,
         exist_ok=True
     )
 
-    total_chunks = 0
-    processed_documents = 0
-    skipped_documents = 0
-
     with args.output.open("w", encoding="utf-8") as output_file:
-        for document in documents:
-            if document.get("status") != "success":
-                skipped_documents += 1
-                continue
-
-            chunks = process_document(
-                document,
-                args.chunk_size,
-                args.overlap
-            )
-
-            if not chunks:
-                skipped_documents += 1
-                continue
-
-            for chunk in chunks:
-                output_file.write(
-                    json.dumps(
-                        chunk,
-                        ensure_ascii=False
-                    ) + "\n"
-                )
-
-            processed_documents += 1
-            total_chunks += len(chunks)
-
-            print(
-                f"[CHUNKED] {document['source_file']} | "
-                f"{len(chunks)} chunks"
+        for chunk in output_chunks:
+            output_file.write(
+                json.dumps(chunk, ensure_ascii=False) + "\n"
             )
 
     print("\n========== DOCUMENT CHUNKING SUMMARY ==========")
-    print(f"Documents loaded: {len(documents)}")
+    print(f"Documents selected: {len(documents)}")
     print(f"Documents processed: {processed_documents}")
     print(f"Documents skipped: {skipped_documents}")
-    print(f"Total chunks created: {total_chunks}")
+    print(f"Total chunks created: {len(output_chunks)}")
     print(f"Chunk size: {args.chunk_size}")
     print(f"Overlap: {args.overlap}")
     print(f"Output: {args.output}")
