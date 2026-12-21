@@ -4,6 +4,7 @@ import logging
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from fastapi.middleware.cors import CORSMiddleware
 
 from backend.core.config import settings
 from backend.core.exceptions import TENterAIException
@@ -21,7 +22,10 @@ from backend.api.routes import (
     auth,
     admin,
     documents,
-    agents
+    agents,
+    rag,
+    demo,
+    demo_incidents,
 )
 
 from backend.middleware.request_logging import RequestLoggingMiddleware
@@ -42,6 +46,17 @@ app = FastAPI(
 
 
 app.add_middleware(RequestLoggingMiddleware)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
+)
 
 
 app.add_exception_handler(
@@ -65,37 +80,13 @@ app.add_exception_handler(
 )
 
 
-app.include_router(
-    root.router,
-    prefix=settings.API_PREFIX
-)
-
-app.include_router(
-    health.router,
-    prefix=settings.API_PREFIX
-)
-
-app.include_router(
-    database.router,
-    prefix=settings.API_PREFIX
-)
-
-app.include_router(
-    auth.router,
-    prefix=settings.API_PREFIX
-)
-
-app.include_router(
-    admin.router,
-    prefix=settings.API_PREFIX
-)
-
-app.include_router(
-    documents.router,
-    prefix=settings.API_PREFIX
-)
-
-app.include_router(
-    agents.router,
-    prefix=settings.API_PREFIX
-)
+app.include_router(root.router, prefix=settings.API_PREFIX)
+app.include_router(health.router, prefix=settings.API_PREFIX)
+app.include_router(database.router, prefix=settings.API_PREFIX)
+app.include_router(auth.router, prefix=settings.API_PREFIX)
+app.include_router(admin.router, prefix=settings.API_PREFIX)
+app.include_router(documents.router, prefix=settings.API_PREFIX)
+app.include_router(agents.router, prefix=settings.API_PREFIX)
+app.include_router(rag.router, prefix=settings.API_PREFIX)
+app.include_router(demo.router, prefix=settings.API_PREFIX)
+app.include_router(demo_incidents.router, prefix=settings.API_PREFIX)

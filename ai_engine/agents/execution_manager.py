@@ -25,7 +25,9 @@ def validate_plan_id(plan_id):
         r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
     )
 
-    if not re.fullmatch(pattern, plan_id):
+    if not isinstance(plan_id, str) or not re.fullmatch(
+        pattern, plan_id
+    ):
         raise ValueError("Invalid plan ID format.")
 
 
@@ -60,16 +62,43 @@ def classify_action(action):
     if not isinstance(action, str) or not action.strip():
         return None
 
-    normalized = action.casefold()
+    normalized = re.sub(
+        r"\s+",
+        " ",
+        action.casefold()
+    ).strip()
 
-    has_incident = "incident" in normalized
+    # Recognized incident and ITSM targets.
+    has_incident_target = bool(
+        re.search(r"\bincidents?\b", normalized)
+    )
 
+    has_itsm_ticket_target = bool(
+        re.search(r"\bitsm\s+tickets?\b", normalized)
+    )
+
+    has_itsm_system_target = bool(
+        re.search(
+            r"\bit\s+service\s+management\s+system\b",
+            normalized
+        )
+    )
+
+    has_itsm_target = (
+        has_itsm_ticket_target or has_itsm_system_target
+    )
+
+    # Recognized action verbs.
     creation_verbs = (
         "create",
         "open",
         "raise",
         "log",
-        "report"
+        "report",
+        "initiate",
+        "register",
+        "submit",
+        "generate"
     )
 
     has_creation_verb = any(
@@ -77,7 +106,31 @@ def classify_action(action):
         for verb in creation_verbs
     )
 
-    if has_incident and has_creation_verb:
+    # Recognize noun-based phrases such as:
+    # "incident creation process"
+    # "incident creation"
+    has_creation_phrase = bool(
+        re.search(
+            r"\b(?:incident|ticket)\s+creation\b",
+            normalized
+        )
+    )
+
+    has_incident_creation_process = bool(
+        re.search(
+            r"\bcreation\s+process\b",
+            normalized
+        )
+    )
+
+    if has_incident_target and (
+        has_creation_verb
+        or has_creation_phrase
+        or has_incident_creation_process
+    ):
+        return "incident.create"
+
+    if has_itsm_target and has_creation_verb:
         return "incident.create"
 
     return None
@@ -130,8 +183,8 @@ def simulate_itsm_action(action):
         "execution_mode": "MOCK",
         "result": "SIMULATED_SUCCESS",
         "message": (
-            "Incident creation was simulated successfully. "
-            "No real ITSM ticket was created."
+            "Incident or ITSM ticket creation was simulated "
+            "successfully. No real ITSM ticket was created."
         )
     }
 

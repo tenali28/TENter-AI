@@ -1,11 +1,8 @@
 
 import re
+from pathlib import Path
 
-from ai_engine.embeddings.semantic_search import (
-    SemanticSearch,
-    DEFAULT_INDEX,
-    DEFAULT_CHUNKS,
-)
+from ai_engine.embeddings.semantic_search import SemanticSearch
 
 from ai_engine.rag.answer_question import (
     answer_question,
@@ -14,63 +11,157 @@ from ai_engine.rag.answer_question import (
 )
 
 
-TEST_CASES = [
-    {
-        "name": "Frequent incident categories",
-        "question": "Which incident categories occur most frequently?",
-        "expected_terms": [
-            "category 46",
-            "1,301",
-            "category 53",
-            "1,134",
-        ],
-        "expected_sources": [
-            "incident_category_distribution.md",
-        ],
-        "expect_refusal": False,
-        "expect_citations": True,
-    },
-    {
-        "name": "Contact impact and urgency distributions",
-        "question": (
-            "What are the distributions of contact type, "
-            "impact, and urgency in the incident dataset?"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+SOURCE_CONFIG = {
+    "document": {
+        "index": (
+            PROJECT_ROOT
+            / "artifacts"
+            / "embeddings"
+            / "document_embeddings.npz"
         ),
-        "expected_terms": [
-            "phone",
-            "9,836",
-            "self service",
-            "medium",
-            "9,550",
-            "9,501",
-        ],
-        "expected_sources": [
-            "incident_overview.md",
-        ],
-        "expect_refusal": False,
-        "expect_citations": True,
-    },
-    {
-        "name": "Unsupported employee information",
-        "question": (
-            "Which employee resolved the most incidents "
-            "in the dataset?"
+        "chunks": (
+            PROJECT_ROOT
+            / "datasets"
+            / "processed"
+            / "document_intelligence"
+            / "document_chunks.jsonl"
         ),
-        "expected_terms": [],
-        "expected_sources": [],
-        "expect_refusal": False,
-        "expect_missing_information": True,
-        "expect_citations": False,
     },
-    {
-        "name": "Unrelated general knowledge",
-        "question": "What is the capital of France?",
-        "expected_terms": [],
-        "expected_sources": [],
-        "expect_refusal": True,
-        "expect_citations": False,
+    "incident": {
+        "index": (
+            PROJECT_ROOT
+            / "artifacts"
+            / "embeddings"
+            / "incident_embeddings.npz"
+        ),
+        "chunks": (
+            PROJECT_ROOT
+            / "datasets"
+            / "processed"
+            / "incident_management"
+            / "incident_knowledge_chunks.jsonl"
+        ),
     },
-]
+}
+
+
+TEST_CASES = {
+    "document": [
+        {
+            "name": "Frequent incident categories",
+            "question": "Which incident categories occur most frequently?",
+            "expected_terms": [
+                "category 46",
+                "1,301",
+                "category 53",
+                "1,134",
+            ],
+            "expected_sources": [
+                "incident_category_distribution.md",
+            ],
+            "expect_refusal": False,
+            "expect_citations": True,
+        },
+        {
+            "name": "Contact impact and urgency distributions",
+            "question": (
+                "What are the distributions of contact type, "
+                "impact, and urgency in the incident dataset?"
+            ),
+            "expected_terms": [
+                "phone",
+                "9,836",
+                "self service",
+                "medium",
+                "9,550",
+                "9,501",
+            ],
+            "expected_sources": [
+                "incident_overview.md",
+            ],
+            "expect_refusal": False,
+            "expect_citations": True,
+        },
+        {
+            "name": "Unsupported employee information",
+            "question": (
+                "Which employee resolved the most incidents "
+                "in the dataset?"
+            ),
+            "expected_terms": [],
+            "expected_sources": [],
+            "expect_refusal": False,
+            "expect_missing_information": True,
+            "expect_citations": False,
+        },
+        {
+            "name": "Unrelated general knowledge",
+            "question": "What is the capital of France?",
+            "expected_terms": [],
+            "expected_sources": [],
+            "expect_refusal": True,
+            "expect_citations": False,
+        },
+    ],
+    "incident": [
+        {
+            "name": "Frequent incident categories",
+            "question": "Which five incident categories are most common?",
+            "expected_terms": [
+                "category 46",
+                "1,301",
+                "category 53",
+                "1,134",
+                "category 26",
+                "1,088",
+                "category 42",
+                "1,051",
+                "category 9",
+                "807",
+            ],
+            "expected_sources": [
+                "incident_category_distribution.md",
+            ],
+            "expect_refusal": False,
+            "expect_citations": True,
+        },
+        {
+            "name": "Incident knowledge-base record count",
+            "question": "How many incidents were analyzed in the incident knowledge base?",
+            "expected_terms": [
+                "9,922",
+            ],
+            "expected_sources": [
+                "incident_overview.md",
+            ],
+            "expect_refusal": False,
+            "expect_citations": True,
+        },
+        {
+            "name": "Unsupported employee information",
+            "question": (
+                "Which employee resolved the most incidents "
+                "in the dataset?"
+            ),
+            "expected_terms": [],
+            "expected_sources": [],
+            "expect_refusal": False,
+            "expect_missing_information": True,
+            "expect_citations": False,
+        },
+        {
+            "name": "Unrelated general knowledge",
+            "question": "What is the capital of France?",
+            "expected_terms": [],
+            "expected_sources": [],
+            "expect_refusal": True,
+            "expect_citations": False,
+        },
+    ],
+}
 
 
 MISSING_INFORMATION_PHRASES = [
@@ -280,20 +371,34 @@ def evaluate_test_case(
     }
 
 
-def main():
+def evaluate_source(source_name):
 
-    print("\n========== TENTER AI RAG EVALUATION ==========")
+    print(f"\n========== EVALUATING {source_name.upper()} SOURCE ==========")
+
+    config = SOURCE_CONFIG[source_name]
+
+    if not config["index"].exists():
+
+        raise FileNotFoundError(
+            f"Embedding index not found: {config['index']}"
+        )
+
+    if not config["chunks"].exists():
+
+        raise FileNotFoundError(
+            f"Chunk file not found: {config['chunks']}"
+        )
 
     print("\nLoading semantic search engine...")
 
     search_engine = SemanticSearch(
-        DEFAULT_INDEX,
-        DEFAULT_CHUNKS
+        config["index"],
+        config["chunks"]
     )
 
     results = []
 
-    for test_case in TEST_CASES:
+    for test_case in TEST_CASES[source_name]:
 
         print(f"\nRunning: {test_case['name']}")
 
@@ -371,7 +476,7 @@ def main():
 
     failed = total - passed
 
-    print("\n========== EVALUATION SUMMARY ==========")
+    print(f"\n========== {source_name.upper()} EVALUATION SUMMARY ==========")
 
     print(f"Total test cases: {total}")
     print(f"Passed: {passed}")
@@ -391,6 +496,56 @@ def main():
     else:
 
         print("\nAll evaluation test cases passed!")
+
+    return results
+
+
+def main():
+
+    print("\n========== TENTER AI DUAL-SOURCE RAG EVALUATION ==========")
+
+    all_results = {}
+
+    for source_name in SOURCE_CONFIG:
+
+        all_results[source_name] = evaluate_source(source_name)
+
+    print("\n========== OVERALL EVALUATION SUMMARY ==========")
+
+    total = 0
+    passed = 0
+
+    for source_name, results in all_results.items():
+
+        source_total = len(results)
+
+        source_passed = sum(
+            result["passed"]
+            for result in results
+        )
+
+        total += source_total
+        passed += source_passed
+
+        print(
+            f"{source_name.title()}: "
+            f"{source_passed}/{source_total} passed"
+        )
+
+    failed = total - passed
+
+    print(f"\nTotal test cases: {total}")
+    print(f"Passed: {passed}")
+    print(f"Failed: {failed}")
+    print(f"Overall pass rate: {(passed / total) * 100:.2f}%")
+
+    if failed:
+
+        print("\nSome evaluation tests failed. Review the results above.")
+
+    else:
+
+        print("\nAll dual-source RAG evaluation tests passed!")
 
 
 if __name__ == "__main__":

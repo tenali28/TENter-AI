@@ -4,8 +4,11 @@ from datetime import datetime, timezone
 import argparse
 import json
 import re
+import shutil
 
 import pymupdf
+import pytesseract
+from PIL import Image
 from docx import Document
 
 
@@ -23,21 +26,87 @@ DEFAULT_OUTPUT_PATH = (
 
 SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".md"}
 
+# These directories belong to separate knowledge pipelines.
+EXCLUDED_DIRECTORIES = {"itsm_knowledge"}
+
+TESSERACT_PATH = Path(
+    r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+)
+
+OCR_LANGUAGE = "eng"
+OCR_DPI = 300
+MIN_NATIVE_TEXT_CHARACTERS = 20
+
+
+def configure_tesseract():
+    if TESSERACT_PATH.exists():
+        pytesseract.pytesseract.tesseract_cmd = str(
+            TESSERACT_PATH
+        )
+
+
+def extract_page_with_ocr(page):
+    configure_tesseract()
+
+    executable = pytesseract.pytesseract.tesseract_cmd
+
+    if not Path(executable).exists() and not shutil.which(executable):
+        raise RuntimeError(
+            "Tesseract OCR executable was not found. "
+            "Install Tesseract or configure its executable path."
+        )
+
+    scale = OCR_DPI / 72
+
+    pixmap = page.get_pixmap(
+        matrix=pymupdf.Matrix(scale, scale),
+        alpha=False
+    )
+
+    image = Image.frombytes(
+        "RGB",
+        [pixmap.width, pixmap.height],
+        pixmap.samples
+    )
+
+    return pytesseract.image_to_string(
+        image,
+        lang=OCR_LANGUAGE
+    ).strip()
+
 
 def extract_pdf(file_path):
     sections = []
 
     with pymupdf.open(file_path) as pdf:
         if pdf.is_encrypted:
-            raise ValueError("Encrypted PDF documents are not supported.")
+            raise ValueError(
+                "Encrypted PDF documents are not supported."
+            )
 
         for page_number, page in enumerate(pdf, start=1):
-            text = page.get_text("text").strip()
+            native_text = page.get_text("text").strip()
+
+            if len(native_text) >= MIN_NATIVE_TEXT_CHARACTERS:
+                extracted_text = native_text
+                extraction_method = "native_text"
+            else:
+                ocr_text = extract_page_with_ocr(page)
+
+                if ocr_text:
+                    extracted_text = ocr_text
+                    extraction_method = "ocr"
+                else:
+                    extracted_text = native_text
+                    extraction_method = (
+                        "native_text" if native_text else "ocr_empty"
+                    )
 
             sections.append({
                 "section_type": "page",
                 "section_number": page_number,
-                "text": text
+                "text": extracted_text,
+                "extraction_method": extraction_method
             })
 
     extracted_text = "\n\n".join(
@@ -64,7 +133,6 @@ def extract_docx(file_path):
 
         if text:
             section_number += 1
-
             sections.append({
                 "section_type": "paragraph",
                 "section_number": section_number,
@@ -79,7 +147,6 @@ def extract_docx(file_path):
                 cell.text.strip()
                 for cell in row.cells
             ]
-
             rows.append(cells)
 
         table_text = "\n".join(
@@ -89,7 +156,6 @@ def extract_docx(file_path):
 
         if table_text.strip():
             section_number += 1
-
             sections.append({
                 "section_type": "table",
                 "section_number": section_number,
@@ -122,7 +188,6 @@ def extract_markdown(file_path):
     section_number = 0
 
     def save_section():
-
         nonlocal section_number
 
         text = "\n".join(current_lines).strip()
@@ -131,9 +196,9 @@ def extract_markdown(file_path):
             section_number += 1
 
             sections.append({
-                "section_type": "heading"
-                if current_level > 0
-                else "paragraph",
+                "section_type": (
+                    "heading" if current_level > 0 else "paragraph"
+                ),
                 "section_number": section_number,
                 "heading": current_heading,
                 "heading_level": current_level,
@@ -145,7 +210,6 @@ def extract_markdown(file_path):
             })
 
     for line in content.splitlines():
-
         heading_match = re.match(
             r"^(#{1,6})\s+(.+?)\s*#*\s*$",
             line
@@ -153,11 +217,9 @@ def extract_markdown(file_path):
 
         if heading_match:
             save_section()
-
             current_level = len(heading_match.group(1))
             current_heading = heading_match.group(2).strip()
             current_lines = []
-
         else:
             current_lines.append(line)
 
@@ -176,7 +238,6 @@ def extract_markdown(file_path):
 
 
 def extract_document(file_path):
-
     file_path = Path(file_path)
 
     if not file_path.exists():
@@ -197,11 +258,9 @@ def extract_document(file_path):
     if extension == ".pdf":
         extracted = extract_pdf(file_path)
         file_type = "pdf"
-
     elif extension == ".docx":
         extracted = extract_docx(file_path)
         file_type = "docx"
-
     else:
         extracted = extract_markdown(file_path)
         file_type = "markdown"
@@ -232,7 +291,6 @@ def extract_document(file_path):
 
 
 def extract_directory(input_dir, output_path):
-
     input_dir = Path(input_dir)
     output_path = Path(output_path)
 
@@ -252,6 +310,10 @@ def extract_directory(input_dir, output_path):
         if file_path.is_file()
         and file_path.suffix.lower() in SUPPORTED_EXTENSIONS
         and not file_path.name.startswith("~$")
+        and not (
+            EXCLUDED_DIRECTORIES
+            & set(file_path.relative_to(input_dir).parts[:-1])
+        )
     )
 
     output_path.parent.mkdir(
@@ -263,21 +325,13 @@ def extract_directory(input_dir, output_path):
     empty = 0
     failed = 0
 
-    with output_path.open(
-        "w",
-        encoding="utf-8"
-    ) as output_file:
-
+    with output_path.open("w", encoding="utf-8") as output_file:
         for file_path in files:
-
             try:
                 result = extract_document(file_path)
 
                 output_file.write(
-                    json.dumps(
-                        result,
-                        ensure_ascii=False
-                    ) + "\n"
+                    json.dumps(result, ensure_ascii=False) + "\n"
                 )
 
                 if result["status"] == "success":
@@ -292,7 +346,6 @@ def extract_directory(input_dir, output_path):
                 )
 
             except Exception as error:
-
                 failed += 1
 
                 error_record = {
@@ -304,15 +357,10 @@ def extract_directory(input_dir, output_path):
                 }
 
                 output_file.write(
-                    json.dumps(
-                        error_record,
-                        ensure_ascii=False
-                    ) + "\n"
+                    json.dumps(error_record, ensure_ascii=False) + "\n"
                 )
 
-                print(
-                    f"[FAILED] {file_path.name}: {error}"
-                )
+                print(f"[FAILED] {file_path.name}: {error}")
 
     print("\n========== DOCUMENT EXTRACTION SUMMARY ==========")
     print(f"Documents discovered: {len(files)}")
@@ -323,9 +371,11 @@ def extract_directory(input_dir, output_path):
 
 
 def main():
-
     parser = argparse.ArgumentParser(
-        description="Extract text from PDF, DOCX and Markdown documents."
+        description=(
+            "Extract PDF, DOCX and Markdown documents "
+            "with OCR fallback for scanned PDF pages."
+        )
     )
 
     parser.add_argument(

@@ -5,16 +5,49 @@ import re
 import urllib.error
 import urllib.request
 
-from ai_engine.embeddings.semantic_search import (
-    SemanticSearch,
-    DEFAULT_INDEX,
-    DEFAULT_CHUNKS,
-)
+from pathlib import Path
 
+from ai_engine.embeddings.semantic_search import SemanticSearch
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 DEFAULT_MODEL = "qwen2.5:3b"
 OLLAMA_URL = "http://localhost:11434/api/generate"
 DEFAULT_MIN_SIMILARITY = 0.30
+
+SOURCES = {
+    "document": {
+        "index": (
+            PROJECT_ROOT
+            / "artifacts"
+            / "embeddings"
+            / "document_embeddings.npz"
+        ),
+        "chunks": (
+            PROJECT_ROOT
+            / "datasets"
+            / "processed"
+            / "document_intelligence"
+            / "document_chunks.jsonl"
+        ),
+    },
+    "incident": {
+        "index": (
+            PROJECT_ROOT
+            / "artifacts"
+            / "embeddings"
+            / "incident_embeddings.npz"
+        ),
+        "chunks": (
+            PROJECT_ROOT
+            / "datasets"
+            / "processed"
+            / "incident_management"
+            / "incident_knowledge_chunks.jsonl"
+        ),
+    },
+}
 
 CITATION_PATTERN = re.compile(r"\[(\d+)\]")
 
@@ -74,7 +107,7 @@ STRICT ANSWERING RULES:
     without adding citations.
 
 CITATION EXAMPLE:
-Category 46 recorded 1,301 incidents (13.09%). [1]
+Category 46 recorded 1,301 incidents (13.11%). [1]
 
 DOCUMENT CONTEXT:
 {context}
@@ -296,6 +329,13 @@ def main():
     )
 
     parser.add_argument(
+        "--source",
+        choices=["document", "incident"],
+        default="document",
+        help="Knowledge source to search."
+    )
+
+    parser.add_argument(
         "--top-k",
         type=int,
         default=3
@@ -320,13 +360,26 @@ def main():
     if not -1.0 <= args.min_similarity <= 1.0:
         parser.error("--min-similarity must be between -1 and 1")
 
+    source_config = SOURCES[args.source]
+
+    if not source_config["index"].exists():
+        parser.error(
+            f"Embedding index not found: {source_config['index']}"
+        )
+
+    if not source_config["chunks"].exists():
+        parser.error(
+            f"Chunk file not found: {source_config['chunks']}"
+        )
+
     print("\n========== TENTER AI RAG ==========")
+    print(f"Knowledge source: {args.source}")
 
     print("\nLoading semantic search engine...")
 
     search_engine = SemanticSearch(
-        DEFAULT_INDEX,
-        DEFAULT_CHUNKS
+        source_config["index"],
+        source_config["chunks"]
     )
 
     print("\nRetrieving relevant documents...")
