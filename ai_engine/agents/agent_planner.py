@@ -1,4 +1,5 @@
-﻿import argparse
+﻿
+import argparse
 import json
 import urllib.error
 import urllib.request
@@ -22,28 +23,61 @@ CLOUDFLARE_API_URL = (
     "{account_id}/ai/run/{model}"
 )
 
+SUPPORTED_ACTION_TYPES = {
+    "incident.create",
+    "logs.collection",
+    "employee.information_gathering",
+    "configuration.analysis",
+}
+
 
 def build_prompt(request):
 
     return f"""
 Analyze the user's ITSM request and produce a proposed action plan.
 
-Rules:
-1. Identify the actual intent, such as incident creation,
-   incident investigation, incident update, or information retrieval.
-2. Do not claim that an action has been executed.
-3. Never invent incident IDs, employee details, or system information.
-4. If essential information is missing, list it.
-5. Every proposed action must require human approval.
-6. Return a JSON object following the requested structure.
+Your task is to propose actions only. Never execute actions.
 
-Expected JSON structure:
+SUPPORTED ACTION TYPES:
+
+1. incident.create
+   Use when a new incident record or ITSM ticket is requested.
+
+2. logs.collection
+   Use when the proposed action involves gathering or reviewing
+   application logs, system logs, or diagnostic information.
+
+3. employee.information_gathering
+   Use when the proposed action involves collecting information
+   from employees affected by an incident.
+
+4. configuration.analysis
+   Use when the proposed action involves reviewing system
+   configuration, deployment history, or recent changes.
+
+STRICT RULES:
+
+1. Every action must use exactly one supported action_type.
+2. Never invent action types.
+3. Every action must require human approval.
+4. Do not claim that any action has been executed.
+5. Do not invent incident IDs, employee details, logs,
+   configuration values, or system information.
+6. If essential information is missing, list it.
+7. Keep action descriptions and reasons concise.
+8. Do not propose destructive actions, permission changes,
+   configuration modifications, or external communications.
+9. Return only a valid JSON object.
+
+EXPECTED JSON STRUCTURE:
+
 {{
     "request_summary": "Short summary",
     "intent": "Identified intent",
     "proposed_actions": [
         {{
             "action": "Proposed action",
+            "action_type": "logs.collection",
             "reason": "Why this action is proposed",
             "requires_approval": true
         }}
@@ -82,6 +116,8 @@ def call_cloudflare(prompt, model, timeout=120):
                 "content": (
                     "You are TENter AI, an enterprise ITSM assistant. "
                     "Return only a valid JSON object. "
+                    "Use only the supported action types specified "
+                    "in the user's instructions. "
                     "Never claim that proposed actions were executed."
                 )
             },
@@ -198,12 +234,21 @@ def generate_plan(request, model=DEFAULT_MODEL):
                 "proposed_actions must be a list."
             )
 
+        if not plan["proposed_actions"]:
+            raise ValueError(
+                "The generated plan contains no proposed actions."
+            )
+
         if not isinstance(plan["missing_information"], list):
             raise ValueError(
                 "missing_information must be a list."
             )
 
-        for action in plan["proposed_actions"]:
+        for index, action in enumerate(
+            plan["proposed_actions"],
+            start=1
+        ):
+
             if not isinstance(action, dict):
                 raise ValueError(
                     "Each proposed action must be an object."
@@ -211,9 +256,18 @@ def generate_plan(request, model=DEFAULT_MODEL):
 
             if not action.get("action") or not action.get("reason"):
                 raise ValueError(
-                    "Each action needs an action and reason."
+                    f"Action {index} needs an action and reason."
                 )
 
+            action_type = action.get("action_type")
+
+            if action_type not in SUPPORTED_ACTION_TYPES:
+                raise ValueError(
+                    f"Action {index} has unsupported action_type: "
+                    f"{action_type}"
+                )
+
+            # Enforce approval regardless of the model's output.
             action["requires_approval"] = True
 
         plan["plan_id"] = str(uuid.uuid4())

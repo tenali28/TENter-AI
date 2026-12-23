@@ -18,6 +18,35 @@ EXECUTION_RESULTS_DIR = (
 )
 
 
+# Only these explicitly declared action types are supported.
+SUPPORTED_ACTION_TYPES = {
+    "incident.create",
+    "logs.collection",
+    "employee.information_gathering",
+    "configuration.analysis",
+}
+
+
+SIMULATION_MESSAGES = {
+    "incident.create": (
+        "Incident creation was simulated successfully. "
+        "No real incident or ITSM ticket was created."
+    ),
+    "logs.collection": (
+        "Log collection was simulated successfully. "
+        "No real logs or system data were accessed or collected."
+    ),
+    "employee.information_gathering": (
+        "Employee information gathering was simulated successfully. "
+        "No employees were contacted or interviewed."
+    ),
+    "configuration.analysis": (
+        "Configuration analysis was simulated successfully. "
+        "No live system configuration was accessed or analyzed."
+    ),
+}
+
+
 def validate_plan_id(plan_id):
 
     pattern = (
@@ -57,86 +86,10 @@ def load_approved_plan(plan_id):
     return plan
 
 
-def classify_action(action):
-
-    if not isinstance(action, str) or not action.strip():
-        return None
-
-    normalized = re.sub(
-        r"\s+",
-        " ",
-        action.casefold()
-    ).strip()
-
-    # Recognized incident and ITSM targets.
-    has_incident_target = bool(
-        re.search(r"\bincidents?\b", normalized)
-    )
-
-    has_itsm_ticket_target = bool(
-        re.search(r"\bitsm\s+tickets?\b", normalized)
-    )
-
-    has_itsm_system_target = bool(
-        re.search(
-            r"\bit\s+service\s+management\s+system\b",
-            normalized
-        )
-    )
-
-    has_itsm_target = (
-        has_itsm_ticket_target or has_itsm_system_target
-    )
-
-    # Recognized action verbs.
-    creation_verbs = (
-        "create",
-        "open",
-        "raise",
-        "log",
-        "report",
-        "initiate",
-        "register",
-        "submit",
-        "generate"
-    )
-
-    has_creation_verb = any(
-        re.search(rf"\b{verb}\b", normalized)
-        for verb in creation_verbs
-    )
-
-    # Recognize noun-based phrases such as:
-    # "incident creation process"
-    # "incident creation"
-    has_creation_phrase = bool(
-        re.search(
-            r"\b(?:incident|ticket)\s+creation\b",
-            normalized
-        )
-    )
-
-    has_incident_creation_process = bool(
-        re.search(
-            r"\bcreation\s+process\b",
-            normalized
-        )
-    )
-
-    if has_incident_target and (
-        has_creation_verb
-        or has_creation_phrase
-        or has_incident_creation_process
-    ):
-        return "incident.create"
-
-    if has_itsm_target and has_creation_verb:
-        return "incident.create"
-
-    return None
-
-
 def validate_actions(plan):
+
+    if not isinstance(plan, dict):
+        raise ValueError("Invalid plan format.")
 
     actions = plan.get("proposed_actions")
 
@@ -145,10 +98,12 @@ def validate_actions(plan):
 
     validated_actions = []
 
-    for item in actions:
+    for index, item in enumerate(actions, start=1):
 
         if not isinstance(item, dict):
-            raise ValueError("Invalid proposed action format.")
+            raise ValueError(
+                f"Invalid proposed action format at position {index}."
+            )
 
         if item.get("requires_approval") is not True:
             raise ValueError(
@@ -156,17 +111,35 @@ def validate_actions(plan):
             )
 
         action = item.get("action")
+        reason = item.get("reason")
+        action_type = item.get("action_type")
 
-        action_type = classify_action(action)
-
-        if action_type is None:
+        if not isinstance(action, str) or not action.strip():
             raise ValueError(
-                f"Unsupported action: {action}"
+                f"Action description is missing at position {index}."
+            )
+
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError(
+                f"Action reason is missing at position {index}."
+            )
+
+        # Do not guess action types from natural-language descriptions.
+        if not isinstance(action_type, str):
+            raise ValueError(
+                f"Explicit action_type is required for action: {action}"
+            )
+
+        if action_type not in SUPPORTED_ACTION_TYPES:
+            raise ValueError(
+                f"Unsupported action type '{action_type}' "
+                f"for action: {action}"
             )
 
         validated_actions.append({
             "action": action,
-            "action_type": action_type
+            "reason": reason,
+            "action_type": action_type,
         })
 
     return validated_actions
@@ -174,18 +147,28 @@ def validate_actions(plan):
 
 def simulate_itsm_action(action):
 
-    if action["action_type"] != "incident.create":
-        raise ValueError("Unsupported ITSM action type.")
+    if not isinstance(action, dict):
+        raise ValueError("Invalid action format.")
+
+    action_type = action.get("action_type")
+
+    if action_type not in SUPPORTED_ACTION_TYPES:
+        raise ValueError(
+            f"Unsupported action type: {action_type}"
+        )
+
+    description = action.get("action")
+
+    if not isinstance(description, str) or not description.strip():
+        raise ValueError("Action description is required.")
 
     return {
-        "action": action["action"],
-        "action_type": action["action_type"],
+        "action": description,
+        "action_type": action_type,
         "execution_mode": "MOCK",
         "result": "SIMULATED_SUCCESS",
-        "message": (
-            "Incident or ITSM ticket creation was simulated "
-            "successfully. No real ITSM ticket was created."
-        )
+        "message": SIMULATION_MESSAGES[action_type],
+        "real_action_performed": False,
     }
 
 
@@ -246,7 +229,7 @@ def execute_plan(plan_id):
         "executed_at": datetime.now(timezone.utc).isoformat(),
         "reviewed_by": plan.get("reviewed_by"),
         "action_results": results,
-        "real_itsm_action_performed": False
+        "real_itsm_action_performed": False,
     }
 
     result_path = save_execution_result(execution_result)

@@ -17,6 +17,14 @@ from backend.database.models import User
 from backend.database.session import get_db
 from backend.api.routes import agents as agent_routes
 
+from ai_engine.agents.execution_manager import (
+    SUPPORTED_ACTION_TYPES,
+    validate_actions,
+    simulate_itsm_action,
+)
+
+from ai_engine.agents import agent_planner
+
 
 API_PREFIX = settings.API_PREFIX
 
@@ -109,6 +117,7 @@ def make_plan(request):
                 "action": (
                     "Create an incident record for the reported issue."
                 ),
+                "action_type": "incident.create",
                 "reason": (
                     "The reported issue requires an incident record."
                 ),
@@ -122,11 +131,16 @@ def make_plan(request):
     }
 
 
-def generate_mock_plan(monkeypatch):
+def generate_mock_plan(monkeypatch, action_type="incident.create"):
+    def mock_plan(request):
+        plan = make_plan(request)
+        plan["proposed_actions"][0]["action_type"] = action_type
+        return plan
+
     monkeypatch.setattr(
         agent_routes,
         "generate_plan",
-        make_plan,
+        mock_plan,
     )
 
 
@@ -151,6 +165,7 @@ def test_generate_and_list_pending_plan(client, monkeypatch):
 
     assert plan["status"] == "PENDING_APPROVAL"
     assert plan["requires_human_approval"] is True
+    assert plan["proposed_actions"][0]["action_type"] == "incident.create"
     assert response.json()["storage"] == "Neon PostgreSQL"
 
     pending_response = client.get(
@@ -196,6 +211,14 @@ def test_approved_plan_can_be_executed_once(client, monkeypatch):
     assert (
         execution["action_results"][0]["result"]
         == "SIMULATED_SUCCESS"
+    )
+    assert (
+        execution["action_results"][0]["action_type"]
+        == "incident.create"
+    )
+    assert (
+        execution["action_results"][0]["real_action_performed"]
+        is False
     )
 
     duplicate_response = client.post(
@@ -283,3 +306,132 @@ def test_analyst_can_list_pending_plans(client, monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["count"] == 1
+
+
+@pytest.mark.parametrize(
+    "action_type",
+    sorted(SUPPORTED_ACTION_TYPES),
+)
+def test_all_supported_action_types_are_simulated(action_type):
+
+    plan = {
+        "proposed_actions": [
+            {
+                "action": "Perform a controlled test action.",
+                "action_type": action_type,
+                "reason": "Verify the supported simulation.",
+                "requires_approval": True,
+            }
+        ]
+    }
+
+    validated = validate_actions(plan)
+
+    assert len(validated) == 1
+    assert validated[0]["action_type"] == action_type
+
+    result = simulate_itsm_action(validated[0])
+
+    assert result["action_type"] == action_type
+    assert result["execution_mode"] == "MOCK"
+    assert result["result"] == "SIMULATED_SUCCESS"
+    assert result["real_action_performed"] is False
+
+
+def test_unsupported_action_type_is_rejected():
+
+    plan = {
+        "proposed_actions": [
+            {
+                "action": "Delete an application server.",
+                "action_type": "server.delete",
+                "reason": "Unsupported operation.",
+                "requires_approval": True,
+            }
+        ]
+    }
+
+    with pytest.raises(
+        ValueError,
+        match="Unsupported action type",
+    ):
+        validate_actions(plan)
+
+
+def test_missing_action_type_is_rejected():
+
+    plan = {
+        "proposed_actions": [
+            {
+                "action": "Gather application logs.",
+                "reason": "Investigate an incident.",
+                "requires_approval": True,
+            }
+        ]
+    }
+
+    with pytest.raises(
+        ValueError,
+        match="Explicit action_type is required",
+    ):
+        validate_actions(plan)
+
+
+def test_action_without_approval_is_rejected():
+
+    plan = {
+        "proposed_actions": [
+            {
+                "action": "Gather application logs.",
+                "action_type": "logs.collection",
+                "reason": "Investigate an incident.",
+                "requires_approval": False,
+            }
+        ]
+    }
+
+    with pytest.raises(
+        ValueError,
+        match="Every proposed action must require human approval",
+    ):
+        validate_actions(plan)
+
+
+def test_empty_action_list_is_rejected():
+
+    with pytest.raises(
+        ValueError,
+        match="The plan contains no proposed actions",
+    ):
+        validate_actions({
+            "proposed_actions": []
+        })
+
+
+def test_planner_rejects_unsupported_action_type(monkeypatch):
+
+    invalid_plan = {
+        "request_summary": "Test request",
+        "intent": "Unsupported operation",
+        "proposed_actions": [
+            {
+                "action": "Delete a server.",
+                "action_type": "server.delete",
+                "reason": "Test unsupported operation.",
+                "requires_approval": True,
+            }
+        ],
+        "missing_information": [],
+    }
+
+    monkeypatch.setattr(
+        agent_planner,
+        "call_cloudflare",
+        lambda prompt, model: invalid_plan,
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="unsupported action_type",
+    ):
+        agent_planner.generate_plan("Delete a server.")
