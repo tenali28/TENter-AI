@@ -4,9 +4,11 @@
 
 **From Enterprise Data to Intelligent Decisions.**
 
-\<p align="center">   \<strong>🚀 Live Application\</strong>\<br/>   \<a href="[https://tenter-ai-frontend.onrender.com](https://tenter-ai-frontend.onrender.com)">[https://tenter-ai-frontend.onrender.com](https://tenter-ai-frontend.onrender.com)\</a> \</p>
+🚀 **Live Application:** [Open TENter AI](https://tenter-ai-frontend.onrender.com)
 
-\<p align="center">   \<strong>📘 Backend API Documentation\</strong>\<br/>   \<a href="[https://tenter-ai-backend.onrender.com/docs](https://tenter-ai-backend.onrender.com/docs)">Explore API Documentation\</a> \</p>
+📘 **Backend API Documentation:** [Explore API Documentation](https://tenter-ai-backend.onrender.com/docs)
+
+TENter AI is an AI-powered enterprise intelligence platform designed to transform organizational data into actionable insights through predictive machine learning, document intelligence, semantic search, Retrieval-Augmented Generation (RAG), and controlled agentic workflows.
 
 TENter AI is an AI-powered enterprise intelligence platform designed to transform organizational data into actionable insights through predictive machine learning, document intelligence, semantic search, Retrieval-Augmented Generation (RAG), and controlled agentic workflows.
 
