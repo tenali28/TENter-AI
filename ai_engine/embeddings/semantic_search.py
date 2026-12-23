@@ -1,31 +1,172 @@
 
 import argparse
 import json
+import os
 import re
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from sentence_transformers import SentenceTransformer
+import onnxruntime as ort
+from huggingface_hub import snapshot_download
+from tokenizers import Tokenizer
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
+ASSETS_DIR = PROJECT_ROOT / "deployment_assets"
+
 DEFAULT_INDEX = (
-    PROJECT_ROOT
-    / "artifacts"
-    / "embeddings"
-    / "document_embeddings.npz"
+    ASSETS_DIR / "embeddings" / "document_embeddings.npz"
 )
 
 DEFAULT_CHUNKS = (
-    PROJECT_ROOT
-    / "datasets"
-    / "processed"
-    / "document_intelligence"
-    / "document_chunks.jsonl"
+    ASSETS_DIR / "chunks" / "document_chunks.jsonl"
 )
 
 MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
+MODEL_DIMENSIONS = 384
+MAX_SEQUENCE_LENGTH = 256
+
+
+@lru_cache(maxsize=1)
+def load_embedding_model(model_name):
+    """Load and reuse a lightweight ONNX embedding model."""
+
+    model_directory = Path(
+        snapshot_download(
+            repo_id=model_name,
+            allow_patterns=[
+                "tokenizer.json",
+                "onnx/model.onnx",
+            ],
+        )
+    )
+
+    tokenizer_path = model_directory / "tokenizer.json"
+    onnx_path = model_directory / "onnx" / "model.onnx"
+
+    if not tokenizer_path.exists():
+        raise FileNotFoundError(
+            f"Tokenizer file not found: {tokenizer_path}"
+        )
+
+    if not onnx_path.exists():
+        raise FileNotFoundError(
+            f"ONNX model file not found: {onnx_path}"
+        )
+
+    tokenizer = Tokenizer.from_file(str(tokenizer_path))
+
+    tokenizer.enable_truncation(
+        max_length=MAX_SEQUENCE_LENGTH
+    )
+
+    tokenizer.enable_padding(
+        pad_id=0,
+        pad_token="[PAD]",
+    )
+
+    session_options = ort.SessionOptions()
+    session_options.intra_op_num_threads = 1
+    session_options.inter_op_num_threads = 1
+    session_options.graph_optimization_level = (
+        ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    )
+
+    session = ort.InferenceSession(
+        str(onnx_path),
+        sess_options=session_options,
+        providers=["CPUExecutionProvider"],
+    )
+
+    return tokenizer, session
+
+
+def generate_embeddings(texts, model_name):
+    """Generate normalized sentence embeddings using standalone ONNX."""
+
+    if not texts:
+        raise ValueError("At least one text is required.")
+
+    tokenizer, session = load_embedding_model(model_name)
+
+    encoded = tokenizer.encode_batch(texts)
+
+    input_ids = np.asarray(
+        [item.ids for item in encoded],
+        dtype=np.int64,
+    )
+
+    attention_mask = np.asarray(
+        [item.attention_mask for item in encoded],
+        dtype=np.int64,
+    )
+
+    token_type_ids = np.asarray(
+        [item.type_ids for item in encoded],
+        dtype=np.int64,
+    )
+
+    available_inputs = {
+        item.name for item in session.get_inputs()
+    }
+
+    model_inputs = {}
+
+    if "input_ids" in available_inputs:
+        model_inputs["input_ids"] = input_ids
+
+    if "attention_mask" in available_inputs:
+        model_inputs["attention_mask"] = attention_mask
+
+    if "token_type_ids" in available_inputs:
+        model_inputs["token_type_ids"] = token_type_ids
+
+    if not model_inputs:
+        raise RuntimeError(
+            "The ONNX model has no recognized input tensors."
+        )
+
+    outputs = session.run(
+        None,
+        model_inputs,
+    )
+
+    token_embeddings = outputs[0].astype(np.float32)
+
+    expanded_mask = attention_mask[:, :, None].astype(
+        np.float32
+    )
+
+    summed_embeddings = (
+        token_embeddings * expanded_mask
+    ).sum(axis=1)
+
+    summed_mask = np.maximum(
+        expanded_mask.sum(axis=1),
+        1e-9,
+    )
+
+    sentence_embeddings = (
+        summed_embeddings / summed_mask
+    )
+
+    norms = np.maximum(
+        np.linalg.norm(
+            sentence_embeddings,
+            axis=1,
+            keepdims=True,
+        ),
+        1e-12,
+    )
+
+    sentence_embeddings = (
+        sentence_embeddings / norms
+    )
+
+    return sentence_embeddings.astype(np.float32)
+
 
 CATEGORY_TERMS = {
     "category",
@@ -164,6 +305,12 @@ class SemanticSearch:
                 "Embedding index must be two-dimensional."
             )
 
+        if self.embeddings.shape[1] != MODEL_DIMENSIONS:
+            raise ValueError(
+                f"Expected {MODEL_DIMENSIONS} embedding dimensions, "
+                f"received {self.embeddings.shape[1]}."
+            )
+
         if len(self.metadata) != len(self.embeddings):
             raise ValueError(
                 "Embedding and metadata counts do not match."
@@ -178,12 +325,12 @@ class SemanticSearch:
 
         with chunks_path.open(
             "r",
-            encoding="utf-8"
+            encoding="utf-8",
         ) as file:
 
             for line_number, line in enumerate(
                 file,
-                start=1
+                start=1,
             ):
 
                 if not line.strip():
@@ -209,9 +356,7 @@ class SemanticSearch:
                 "are missing their source text."
             )
 
-        self.model = SentenceTransformer(
-            self.model_name
-        )
+        self.model_name = MODEL_NAME
 
         print(
             f"Index loaded: {len(self.embeddings)} chunks"
@@ -237,11 +382,10 @@ class SemanticSearch:
                 "top_k must be at least 1."
             )
 
-        query_embedding = self.model.encode(
+        query_embedding = generate_embeddings(
             [query],
-            normalize_embeddings=True,
-            convert_to_numpy=True
-        ).astype(np.float32)
+            self.model_name,
+        )
 
         if query_embedding.shape[1] != self.embeddings.shape[1]:
             raise ValueError(
@@ -250,7 +394,7 @@ class SemanticSearch:
 
         similarities = np.dot(
             self.embeddings,
-            query_embedding[0]
+            query_embedding[0],
         )
 
         results = []
@@ -263,19 +407,19 @@ class SemanticSearch:
             result = {
                 "metadata": metadata,
                 "similarity": float(similarity),
-                "text": self.chunk_texts[chunk_id]
+                "text": self.chunk_texts[chunk_id],
             }
 
             result["ranking_score"] = calculate_ranking_score(
                 query,
-                result
+                result,
             )
 
             results.append(result)
 
         results.sort(
             key=lambda item: item["ranking_score"],
-            reverse=True
+            reverse=True,
         )
 
         return results[:top_k]
@@ -290,25 +434,25 @@ def main():
     parser.add_argument(
         "--query",
         required=True,
-        help="Search query"
+        help="Search query",
     )
 
     parser.add_argument(
         "--top-k",
         type=int,
-        default=3
+        default=3,
     )
 
     parser.add_argument(
         "--index",
         type=Path,
-        default=DEFAULT_INDEX
+        default=DEFAULT_INDEX,
     )
 
     parser.add_argument(
         "--chunks",
         type=Path,
-        default=DEFAULT_CHUNKS
+        default=DEFAULT_CHUNKS,
     )
 
     args = parser.parse_args()
@@ -318,12 +462,12 @@ def main():
 
     search_engine = SemanticSearch(
         args.index,
-        args.chunks
+        args.chunks,
     )
 
     results = search_engine.search(
         args.query,
-        args.top_k
+        args.top_k,
     )
 
     print(

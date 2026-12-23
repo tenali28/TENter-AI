@@ -1,40 +1,34 @@
 
+import pytest
 from sqlalchemy import create_engine
-from sqlalchemy.engine import URL
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from backend.api.main import app
-from backend.core.config import settings
 from backend.database.base import Base
-from backend.database.models import User
+from backend.database.models import AgentPlan, Document, User
 from backend.database.session import get_db
 
 
-TEST_DATABASE_URL = URL.create(
-    drivername="postgresql+psycopg",
-    username=settings.DB_USER,
-    password=settings.DB_PASSWORD,
-    host=settings.DB_HOST,
-    port=settings.DB_PORT,
-    database="tenter_ai_test"
-)
-
-
 test_engine = create_engine(
-    TEST_DATABASE_URL,
-    pool_pre_ping=True
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
 )
-
 
 TestSessionLocal = sessionmaker(
     bind=test_engine,
     autoflush=False,
-    autocommit=False
+    autocommit=False,
+    expire_on_commit=False,
 )
 
 
-Base.metadata.drop_all(bind=test_engine)
-Base.metadata.create_all(bind=test_engine)
+@pytest.fixture(autouse=True)
+def reset_test_database():
+    Base.metadata.drop_all(bind=test_engine)
+    Base.metadata.create_all(bind=test_engine)
+    yield
 
 
 def override_get_db():

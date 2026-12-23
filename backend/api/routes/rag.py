@@ -1,4 +1,3 @@
-
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -19,24 +18,30 @@ from backend.database.models.user import User
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
+ASSETS_DIR = PROJECT_ROOT / "deployment_assets"
+
 SOURCE_CONFIG = {
     "document": {
-        "index": PROJECT_ROOT / "artifacts" / "embeddings" / "document_embeddings.npz",
+        "index": (
+            ASSETS_DIR
+            / "embeddings"
+            / "document_embeddings.npz"
+        ),
         "chunks": (
-            PROJECT_ROOT
-            / "datasets"
-            / "processed"
-            / "document_intelligence"
+            ASSETS_DIR
+            / "chunks"
             / "document_chunks.jsonl"
         ),
     },
     "incident": {
-        "index": PROJECT_ROOT / "artifacts" / "embeddings" / "incident_embeddings.npz",
+        "index": (
+            ASSETS_DIR
+            / "embeddings"
+            / "incident_embeddings.npz"
+        ),
         "chunks": (
-            PROJECT_ROOT
-            / "datasets"
-            / "processed"
-            / "incident_management"
+            ASSETS_DIR
+            / "chunks"
             / "incident_knowledge_chunks.jsonl"
         ),
     },
@@ -66,6 +71,11 @@ class RAGRequest(BaseModel):
 
 @lru_cache(maxsize=2)
 def get_search_engine(source: str):
+
+    if source not in SOURCE_CONFIG:
+        raise ValueError(
+            f"Unsupported RAG source: {source}"
+        )
 
     config = SOURCE_CONFIG[source]
 

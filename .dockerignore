@@ -1,0 +1,31 @@
+
+# Python environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# Secrets
+.env
+.env.*
+!.env.example
+.neon
+
+# Git
+.git/
+
+# Local datasets and generated files
+datasets/
+artifacts/
+storage/
+*.log
+
+# Development tools
+.vscode/
+.idea/
+
+# Temporary analysis outputs
+category_28_output.txt
+march24_coverage_output.txt
+march24_excluded_metadata.txt

@@ -12,9 +12,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 MODEL_DIR = (
     PROJECT_ROOT
-    / "artifacts"
-    / "machine_learning"
-    / "first_event_remaining_time"
+    / "deployment_assets"
+    / "models"
 )
 
 CONFIG_PATH = MODEL_DIR / "model_configuration.joblib"
@@ -47,7 +46,6 @@ def load_model_artifacts():
     model = config.get("model")
     features = config.get("features")
     target_type = config.get("target_type")
-    model_name = config.get("model_name")
 
     if model is None:
         raise ValueError("Saved configuration does not contain a model.")

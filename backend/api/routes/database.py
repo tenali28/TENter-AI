@@ -13,8 +13,15 @@ router = APIRouter()
 async def database_health(db: Session = Depends(get_db)):
     db.execute(text("SELECT 1"))
 
+    dialect = db.get_bind().dialect.name
+
+    database_name = {
+        "postgresql": "PostgreSQL",
+        "sqlite": "SQLite",
+    }.get(dialect, dialect.capitalize())
+
     return {
         "status": "connected",
-        "database": "PostgreSQL",
+        "database": database_name,
         "message": "Database connection is healthy."
     }

@@ -159,7 +159,7 @@ def test_database_health_endpoint():
     assert response.status_code == 200
     assert response.json() == {
         "status": "connected",
-        "database": "PostgreSQL",
+        "database": "SQLite",
         "message": "Database connection is healthy."
     }
 

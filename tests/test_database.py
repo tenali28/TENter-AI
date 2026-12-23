@@ -17,6 +17,6 @@ def test_database_connection():
 
     assert response.json() == {
         "status": "connected",
-        "database": "PostgreSQL",
+        "database": "SQLite",
         "message": "Database connection is healthy."
     }

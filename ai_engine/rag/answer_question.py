@@ -1,5 +1,4 @@
-
-import argparse
+﻿import argparse
 import json
 import re
 import urllib.error
@@ -8,42 +7,43 @@ import urllib.request
 from pathlib import Path
 
 from ai_engine.embeddings.semantic_search import SemanticSearch
+from backend.core.config import settings
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-DEFAULT_MODEL = "qwen2.5:3b"
-OLLAMA_URL = "http://localhost:11434/api/generate"
+ASSETS_DIR = PROJECT_ROOT / "deployment_assets"
+
+DEFAULT_MODEL = settings.CLOUDFLARE_AI_MODEL
 DEFAULT_MIN_SIMILARITY = 0.30
+
+CLOUDFLARE_API_URL = (
+    "https://api.cloudflare.com/client/v4/accounts/"
+    "{account_id}/ai/run/{model}"
+)
 
 SOURCES = {
     "document": {
         "index": (
-            PROJECT_ROOT
-            / "artifacts"
+            ASSETS_DIR
             / "embeddings"
             / "document_embeddings.npz"
         ),
         "chunks": (
-            PROJECT_ROOT
-            / "datasets"
-            / "processed"
-            / "document_intelligence"
+            ASSETS_DIR
+            / "chunks"
             / "document_chunks.jsonl"
         ),
     },
     "incident": {
         "index": (
-            PROJECT_ROOT
-            / "artifacts"
+            ASSETS_DIR
             / "embeddings"
             / "incident_embeddings.npz"
         ),
         "chunks": (
-            PROJECT_ROOT
-            / "datasets"
-            / "processed"
-            / "incident_management"
+            ASSETS_DIR
+            / "chunks"
             / "incident_knowledge_chunks.jsonl"
         ),
     },
@@ -188,26 +188,55 @@ def is_missing_information_answer(answer):
 
 def generate_answer(prompt, model):
 
+    account_id = settings.CLOUDFLARE_ACCOUNT_ID
+    api_token = settings.CLOUDFLARE_API_TOKEN
+
+    if not account_id or not api_token:
+        raise RuntimeError(
+            "Cloudflare Workers AI is not configured. "
+            "Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN "
+            "in your environment."
+        )
+
+    api_url = CLOUDFLARE_API_URL.format(
+        account_id=account_id,
+        model=model
+    )
+
     payload = {
-        "model": model,
-        "prompt": prompt,
-        "stream": False,
-        "options": {
-            "temperature": 0.1
-        }
+        "messages": [
+            {
+                "role": "system",
+                "content": (
+                    "You are TENter AI, an enterprise intelligence "
+                    "assistant. Follow the user's instructions carefully. "
+                    "Use only the supplied context when answering "
+                    "document-grounded questions."
+                )
+            },
+            {
+                "role": "user",
+                "content": prompt
+            }
+        ],
+        "temperature": 0.1,
+        "max_tokens": 2048
     }
 
-    request = urllib.request.Request(
-        OLLAMA_URL,
+    http_request = urllib.request.Request(
+        api_url,
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers={
+            "Authorization": f"Bearer {api_token}",
+            "Content-Type": "application/json"
+        },
         method="POST"
     )
 
     try:
 
         with urllib.request.urlopen(
-            request,
+            http_request,
             timeout=180
         ) as response:
 
@@ -215,14 +244,52 @@ def generate_answer(prompt, model):
                 response.read().decode("utf-8")
             )
 
-        return result["response"].strip()
+    except urllib.error.HTTPError as error:
+
+        error_body = error.read().decode(
+            "utf-8",
+            errors="replace"
+        )
+
+        raise RuntimeError(
+            f"Cloudflare Workers AI request failed "
+            f"(HTTP {error.code}): {error_body[:1000]}"
+        ) from error
 
     except urllib.error.URLError as error:
 
         raise RuntimeError(
-            "Could not connect to Ollama. "
-            "Make sure Ollama is running."
+            "Could not connect to Cloudflare Workers AI: "
+            f"{error.reason}"
         ) from error
+
+    except (TimeoutError, OSError) as error:
+
+        raise RuntimeError(
+            "Cloudflare Workers AI connection failed: "
+            f"{error}"
+        ) from error
+
+    if not result.get("success", False):
+
+        errors = result.get("errors", [])
+
+        raise RuntimeError(
+            "Cloudflare Workers AI returned an error: "
+            + json.dumps(errors, ensure_ascii=False)
+        )
+
+    response_text = result.get(
+        "result", {}
+    ).get("response")
+
+    if not isinstance(response_text, str) or not response_text.strip():
+
+        raise RuntimeError(
+            "Cloudflare Workers AI returned an empty or invalid answer."
+        )
+
+    return response_text.strip()
 
 
 def answer_question(

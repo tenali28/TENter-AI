@@ -3,6 +3,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 import argparse
 import json
+import os
 import re
 import shutil
 
@@ -29,7 +30,7 @@ SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".md"}
 # These directories belong to separate knowledge pipelines.
 EXCLUDED_DIRECTORIES = {"itsm_knowledge"}
 
-TESSERACT_PATH = Path(
+WINDOWS_TESSERACT_PATH = Path(
     r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 )
 
@@ -39,22 +40,41 @@ MIN_NATIVE_TEXT_CHARACTERS = 20
 
 
 def configure_tesseract():
-    if TESSERACT_PATH.exists():
-        pytesseract.pytesseract.tesseract_cmd = str(
-            TESSERACT_PATH
+    """Configure Tesseract for Windows or Linux."""
+
+    custom_path = os.getenv("TESSERACT_CMD")
+
+    if custom_path:
+        executable = custom_path
+
+    elif (
+        os.name == "nt"
+        and WINDOWS_TESSERACT_PATH.exists()
+    ):
+        executable = str(WINDOWS_TESSERACT_PATH)
+
+    else:
+        executable = shutil.which("tesseract") or "tesseract"
+
+    executable_path = Path(executable)
+
+    if (
+        not executable_path.exists()
+        and shutil.which(executable) is None
+    ):
+        raise RuntimeError(
+            "Tesseract OCR executable was not found. "
+            "Install Tesseract and ensure it is available on PATH, "
+            "or configure the TESSERACT_CMD environment variable."
         )
+
+    pytesseract.pytesseract.tesseract_cmd = executable
+
+    return executable
 
 
 def extract_page_with_ocr(page):
     configure_tesseract()
-
-    executable = pytesseract.pytesseract.tesseract_cmd
-
-    if not Path(executable).exists() and not shutil.which(executable):
-        raise RuntimeError(
-            "Tesseract OCR executable was not found. "
-            "Install Tesseract or configure its executable path."
-        )
 
     scale = OCR_DPI / 72
 

@@ -1,5 +1,4 @@
-
-from pydantic_settings import BaseSettings, SettingsConfigDict
+﻿from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -9,9 +8,24 @@ class Settings(BaseSettings):
         "Enterprise Intelligence, Predictive Analytics "
         "and Autonomous AI Platform"
     )
+
     ENVIRONMENT: str = "development"
     DEBUG: bool = True
     API_PREFIX: str = "/api/v1"
+
+    CORS_ORIGINS: str = (
+        "http://localhost:5173,http://127.0.0.1:5173"
+    )
+
+    # Hosted PostgreSQL connection (Neon).
+    DATABASE_URL: str | None = None
+
+    # Cloudflare Workers AI configuration.
+    CLOUDFLARE_ACCOUNT_ID: str | None = None
+    CLOUDFLARE_API_TOKEN: str | None = None
+    CLOUDFLARE_AI_MODEL: str = (
+        "@cf/meta/llama-3.1-8b-instruct"
+    )
 
     DB_HOST: str = "localhost"
     DB_PORT: int = 5432
@@ -29,7 +43,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
-        extra="ignore"
+        extra="ignore",
     )
 
 

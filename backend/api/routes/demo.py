@@ -1,4 +1,3 @@
-
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -19,15 +18,15 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 DEMO_INDEX = (
     PROJECT_ROOT
-    / "artifacts"
+    / "deployment_assets"
     / "embeddings"
     / "demo_embeddings.npz"
 )
 
 DEMO_CHUNKS = (
     PROJECT_ROOT
-    / "datasets"
-    / "demo"
+    / "deployment_assets"
+    / "chunks"
     / "demo_chunks.jsonl"
 )
 
