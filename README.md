@@ -4,11 +4,9 @@
 
 **From Enterprise Data to Intelligent Decisions.**
 
-🚀 **Live Application:** [Open TENter AI](https://tenter-ai-frontend.onrender.com)
+**Live Application:** [Open TENter AI](https://tenter-ai-frontend.onrender.com)
 
-📘 **Backend API Documentation:** [Explore API Documentation](https://tenter-ai-backend.onrender.com/docs)
-
-TENter AI is an AI-powered enterprise intelligence platform designed to transform organizational data into actionable insights through predictive machine learning, document intelligence, semantic search, Retrieval-Augmented Generation (RAG), and controlled agentic workflows.
+**Backend API Documentation:** [Explore Swagger API Docs](https://tenter-ai-backend.onrender.com/docs)
 
 TENter AI is an AI-powered enterprise intelligence platform designed to transform organizational data into actionable insights through predictive machine learning, document intelligence, semantic search, Retrieval-Augmented Generation (RAG), and controlled agentic workflows.
 
@@ -36,7 +34,7 @@ Build an integrated enterprise AI system that can understand organizational info
 - Private document management and retrieval.
 - Extracted text viewing within the application.
 
-### 3. Semantic Search & RAG
+### 3. Semantic Search & Retrieval-Augmented Generation (RAG)
 
 - Semantic retrieval using sentence embeddings.
 - Context-grounded AI-generated responses.
@@ -66,83 +64,86 @@ Build an integrated enterprise AI system that can understand organizational info
 
 - Automated backend testing using Pytest.
 - RAG retrieval and response evaluation.
-- ML model evaluation.
+- Machine learning model evaluation.
 - Agent workflow and execution safety tests.
 
 ---
 
 ## Technology Stack
 
-| Layer               | Technologies                                       |
-| ------------------- | -------------------------------------------------- |
-| Programming         | Python, TypeScript                                 |
-| Machine Learning    | Scikit-learn, CatBoost                             |
-| Document Processing | PyMuPDF                                            |
-| Embeddings          | Sentence Transformers                              |
-| Language Models     | Cloudflare Workers AI                              |
-| RAG                 | Retrieval-Augmented Generation, semantic retrieval |
-| Backend             | FastAPI                                            |
-| Database            | PostgreSQL, SQLAlchemy, Alembic                    |
-| Frontend            | React, Vite, TypeScript                            |
-| Authentication      | JWT, role-based access control                     |
-| Testing             | Pytest                                             |
-| Containerization    | Docker                                             |
-| Frontend Hosting    | Render Static Sites                                |
-| Backend Hosting     | Render Web Services                                |
-| Database Hosting    | Neon PostgreSQL                                    |
+| Layer | Technologies |
+|---|---|
+| Programming | Python, TypeScript |
+| Machine Learning | Scikit-learn, CatBoost |
+| Document Processing | PyMuPDF |
+| Embeddings | Sentence Transformers |
+| Language Models | Cloudflare Workers AI |
+| RAG | Semantic Retrieval, Retrieval-Augmented Generation |
+| Backend | FastAPI |
+| Database | PostgreSQL, SQLAlchemy, Alembic |
+| Frontend | React, Vite, TypeScript |
+| Authentication | JWT, Role-Based Access Control |
+| Testing | Pytest |
+| Containerization | Docker |
+| Frontend Hosting | Render Static Sites |
+| Backend Hosting | Render Web Services |
+| Database Hosting | Neon PostgreSQL |
 
 ---
 
 ## System Architecture
 
 ```text
-                  USER
-                   |
-                   v
-          React + Vite Frontend
-                   |
-                   v
-             FastAPI Backend
-                   |
-        +----------+----------+
-        |          |          |
-        v          v          v
-   Predictive    Document    Agent
-   ML Engine   Intelligence  Workflows
-        |          |          |
-        |          v          v
-        |       Embeddings  Human Approval
-        |          |          |
-        |          v          v
-        |       RAG Engine  Mock Execution
-        |          |
-        |          v
-        |    Cloudflare AI
-        |
-        +----------+----------+
-                   |
-                   v
-             PostgreSQL
-               (Neon)
+                       USER
+                        |
+                        v
+               React + Vite Frontend
+                        |
+                        v
+                  FastAPI Backend
+                        |
+          +-------------+-------------+
+          |             |             |
+          v             v             v
+     Predictive     Document       Agent
+      ML Engine    Intelligence   Workflows
+          |             |             |
+          |             v             v
+          |         Embeddings   Human Approval
+          |             |             |
+          |             v             v
+          |         RAG Engine   Mock Execution
+          |             |
+          |             v
+          |      Cloudflare Workers AI
+          |             |
+          +-------------+-------------+
+                        |
+                        v
+                   PostgreSQL
+                      (Neon)
 ```
+
+---
 
 ## Deployment
 
 TENter AI is deployed as a cloud-hosted application.
 
-| Component      | Deployment                |
-| -------------- | ------------------------- |
-| Frontend       | Render Static Site        |
-| Backend        | Render Docker Web Service |
-| Database       | Neon PostgreSQL           |
-| AI Inference   | Cloudflare Workers AI     |
-| Source Control | GitHub                    |
+| Component | Deployment |
+|---|---|
+| Frontend | Render Static Site |
+| Backend | Render Docker Web Service |
+| Database | Neon PostgreSQL |
+| AI Inference | Cloudflare Workers AI |
+| Source Control | GitHub |
 
-**Live Links**
+### Live Links
 
-- Application: [https://tenter-ai-frontend.onrender.com](https://tenter-ai-frontend.onrender.com)
-- Backend: [https://tenter-ai-backend.onrender.com](https://tenter-ai-backend.onrender.com)
-- API Documentation: [https://tenter-ai-backend.onrender.com/docs](https://tenter-ai-backend.onrender.com/docs)
+- **Application:** https://tenter-ai-frontend.onrender.com
+- **Backend:** https://tenter-ai-backend.onrender.com
+- **API Documentation:** https://tenter-ai-backend.onrender.com/docs
+- **GitHub Repository:** https://github.com/tenali28/TENter-AI
 
 ---
 
@@ -188,6 +189,8 @@ The following capabilities have been implemented and functionally tested in the 
 - Safe and controlled agent execution.
 - Reproducible experiments and evaluations.
 - Automated testing and continuous improvement.
+
+---
 
 ## Important Deployment Notes
 
