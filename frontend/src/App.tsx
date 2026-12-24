@@ -427,16 +427,11 @@ function App() {
   const [showLogin, setShowLogin] = useState(false);
 
   useEffect(() => {
-    if (!token) {
-      setUser(null);
-      setAuthLoading(false);
-      return;
-    }
+    if (!token) return;
 
     let cancelled = false;
 
     async function loadProfile() {
-      setAuthLoading(true);
       setProfileError("");
 
       try {
@@ -486,6 +481,7 @@ function App() {
 
   function handleLogin(accessToken: string) {
     sessionStorage.setItem("tenter_access_token", accessToken);
+    setAuthLoading(true);
     setIsDemo(false);
     setShowLogin(false);
     setToken(accessToken);
@@ -494,6 +490,7 @@ function App() {
 
   function handleLogout() {
     sessionStorage.removeItem("tenter_access_token");
+    setAuthLoading(false);
     setToken(null);
     setUser(null);
     setIsDemo(false);

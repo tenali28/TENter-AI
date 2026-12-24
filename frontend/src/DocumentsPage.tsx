@@ -97,15 +97,7 @@ export default function DocumentsPage({
   }, [token]);
 
   const loadDocuments = useCallback(async () => {
-    if (!authenticated || !token) {
-      setDocuments([]);
-      setSelectedDocument(null);
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    setError("");
+    if (!authenticated || !token) return;
 
     try {
       const response = await fetch(
@@ -134,8 +126,41 @@ export default function DocumentsPage({
   }, [apiBaseUrl, authenticated, requestHeaders, token]);
 
   useEffect(() => {
-    loadDocuments();
-  }, [loadDocuments]);
+    if (!authenticated || !token) return;
+
+    let cancelled = false;
+
+    fetch(`${apiBaseUrl}/documents?limit=100&offset=0`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+    })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(getErrorMessage(data));
+        return Array.isArray(data) ? data as DocumentItem[] : [];
+      })
+      .then((items) => {
+        if (!cancelled) setDocuments(items);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Unable to load your documents."
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [apiBaseUrl, authenticated, token]);
 
   async function handleUpload() {
     if (!selectedFile || !token || uploading) return;
@@ -320,7 +345,11 @@ export default function DocumentsPage({
         <button
           type="button"
           className="documents-refresh"
-          onClick={loadDocuments}
+          onClick={() => {
+            setLoading(true);
+            setError("");
+            void loadDocuments();
+          }}
           disabled={loading}
         >
           {loading ? "Refreshing..." : "↻ Refresh"}

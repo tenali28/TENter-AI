@@ -63,7 +63,7 @@ export default function AgentWorkflowsPage({
   const [executionResult, setExecutionResult] =
     useState<ExecutionResult | null>(null);
 
-  const [loadingPlans, setLoadingPlans] = useState(false);
+  const [loadingPlans, setLoadingPlans] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [processingId, setProcessingId] = useState("");
   const [error, setError] = useState("");
@@ -82,9 +82,6 @@ export default function AgentWorkflowsPage({
 
   const loadPendingPlans = useCallback(async () => {
     if (!token) return;
-
-    setLoadingPlans(true);
-    setError("");
 
     try {
       const response = await fetch(`${apiBaseUrl}/agents/pending`, {
@@ -110,10 +107,42 @@ export default function AgentWorkflowsPage({
   }, [apiBaseUrl, authHeaders, token]);
 
   useEffect(() => {
-    if (!isDemo && token && canCreatePlans) {
-      loadPendingPlans();
-    }
-  }, [isDemo, token, canCreatePlans, loadPendingPlans]);
+    if (isDemo || !token || !canCreatePlans) return;
+
+    let cancelled = false;
+
+    fetch(`${apiBaseUrl}/agents/pending`, {
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(errorMessage(data));
+        return Array.isArray(data.plans) ? data.plans as AgentPlan[] : [];
+      })
+      .then((plans) => {
+        if (!cancelled) setPendingPlans(plans);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Unable to load pending approval requests."
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingPlans(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [apiBaseUrl, isDemo, token, canCreatePlans]);
 
   async function generatePlan(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -607,7 +636,11 @@ export default function AgentWorkflowsPage({
           </div>
           <button
             className="agent-action execute"
-            onClick={loadPendingPlans}
+            onClick={() => {
+              setLoadingPlans(true);
+              setError("");
+              void loadPendingPlans();
+            }}
             disabled={loadingPlans}
           >
             {loadingPlans ? "Refreshing..." : "↻ Refresh"}
