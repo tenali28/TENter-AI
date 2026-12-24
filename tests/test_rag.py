@@ -1,4 +1,3 @@
-
 import pytest
 
 from fastapi.testclient import TestClient
@@ -191,3 +190,73 @@ def test_rag_requires_authentication():
     )
 
     assert response.status_code == 401
+
+
+def test_rag_missing_knowledge_base_returns_safe_error(
+    rag_client,
+    monkeypatch,
+    caplog
+):
+    internal_path = "/srv/tenter-ai/private/document_embeddings.npz"
+
+    def raise_missing_file(source):
+        raise FileNotFoundError(
+            f"Embedding index not found: {internal_path}"
+        )
+
+    monkeypatch.setattr(
+        rag,
+        "get_search_engine",
+        raise_missing_file
+    )
+
+    with caplog.at_level("ERROR", logger=rag.__name__):
+        response = rag_client.post(
+            "/api/v1/rag/ask",
+            json={
+                "question": "Test missing knowledge base",
+                "source": "document",
+                "top_k": 3
+            }
+        )
+
+    assert response.status_code == 500
+    assert response.json()["message"] == (
+        "The knowledge base is temporarily unavailable."
+    )
+    assert internal_path not in response.text
+    assert internal_path in caplog.text
+
+
+def test_rag_runtime_failure_returns_safe_error(
+    rag_client,
+    monkeypatch,
+    caplog
+):
+    internal_detail = "Provider token rejected for account private-account-123"
+
+    def raise_runtime_error(source):
+        raise RuntimeError(internal_detail)
+
+    monkeypatch.setattr(
+        rag,
+        "get_search_engine",
+        raise_runtime_error
+    )
+
+    with caplog.at_level("ERROR", logger=rag.__name__):
+        response = rag_client.post(
+            "/api/v1/rag/ask",
+            json={
+                "question": "Test RAG runtime failure",
+                "source": "incident",
+                "top_k": 3
+            }
+        )
+
+    assert response.status_code == 503
+    assert response.json()["message"] == (
+        "The RAG service is temporarily unavailable."
+    )
+    assert internal_detail not in response.text
+    assert internal_detail in caplog.text
