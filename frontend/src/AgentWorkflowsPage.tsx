@@ -107,10 +107,42 @@ export default function AgentWorkflowsPage({
   }, [apiBaseUrl, authHeaders, token]);
 
   useEffect(() => {
-    if (!isDemo && token && canCreatePlans) {
-      loadPendingPlans();
-    }
-  }, [isDemo, token, canCreatePlans, loadPendingPlans]);
+    if (isDemo || !token || !canCreatePlans) return;
+
+    let cancelled = false;
+
+    fetch(`${apiBaseUrl}/agents/pending`, {
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(errorMessage(data));
+        return Array.isArray(data.plans) ? data.plans as AgentPlan[] : [];
+      })
+      .then((plans) => {
+        if (!cancelled) setPendingPlans(plans);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Unable to load pending approval requests."
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingPlans(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [apiBaseUrl, isDemo, token, canCreatePlans]);
 
   async function generatePlan(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
