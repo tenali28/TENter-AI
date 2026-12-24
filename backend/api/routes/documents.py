@@ -12,6 +12,7 @@ from backend.api.schemas.document import (
 from backend.authentication.dependencies import get_current_user
 from backend.database.models.user import User
 from backend.database.session import get_db
+from backend.core.config import settings
 from backend.services.documents import (
     upload_document,
     list_user_documents,
@@ -38,9 +39,8 @@ async def upload(
 ):
     filename = file.filename or ""
 
-    file_content = await file.read(
-        10 * 1024 * 1024 + 1
-    )
+    max_upload_size = settings.MAX_DOCUMENT_SIZE_MB * 1024 * 1024
+    file_content = await file.read(max_upload_size + 1)
 
     return upload_document(
         db=db,
