@@ -97,15 +97,7 @@ export default function DocumentsPage({
   }, [token]);
 
   const loadDocuments = useCallback(async () => {
-    if (!authenticated || !token) {
-      setDocuments([]);
-      setSelectedDocument(null);
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    setError("");
+    if (!authenticated || !token) return;
 
     try {
       const response = await fetch(
@@ -134,7 +126,7 @@ export default function DocumentsPage({
   }, [apiBaseUrl, authenticated, requestHeaders, token]);
 
   useEffect(() => {
-    loadDocuments();
+    void loadDocuments();
   }, [loadDocuments]);
 
   async function handleUpload() {
@@ -320,7 +312,11 @@ export default function DocumentsPage({
         <button
           type="button"
           className="documents-refresh"
-          onClick={loadDocuments}
+          onClick={() => {
+            setLoading(true);
+            setError("");
+            void loadDocuments();
+          }}
           disabled={loading}
         >
           {loading ? "Refreshing..." : "↻ Refresh"}
