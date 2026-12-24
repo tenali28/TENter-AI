@@ -230,6 +230,33 @@ def test_upload_rejects_oversized_document():
     assert response.json()["error"] == "DOCUMENT_TOO_LARGE"
 
 
+
+def test_upload_uses_configured_size_limit(monkeypatch):
+    token = create_test_user()
+    configured_limit_mb = 11
+    monkeypatch.setattr(
+        settings,
+        "MAX_DOCUMENT_SIZE_MB",
+        configured_limit_mb
+    )
+    content = b"A" * (10 * 1024 * 1024 + 2)
+
+    response = client.post(
+        f"{API_PREFIX}/documents/upload",
+        headers={"Authorization": f"Bearer {token}"},
+        files={
+            "file": (
+                "within-configured-limit.txt",
+                content,
+                "text/plain"
+            )
+        }
+    )
+
+    assert response.status_code == 201
+    assert response.json()["file_size"] == len(content)
+
+
 def test_user_cannot_access_another_users_document():
     first_token = create_test_user()
     second_token = create_test_user()
