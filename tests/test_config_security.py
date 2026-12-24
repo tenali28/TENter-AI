@@ -56,7 +56,7 @@ def test_production_accepts_valid_secret_and_debug_disabled():
     settings = Settings(
         ENVIRONMENT="production",
         DEBUG=False,
-        JWT_SECRET_KEY="a" * 48,
+        JWT_SECRET_KEY=secrets.token_urlsafe(48),
     )
 
     assert settings.DEBUG is False
