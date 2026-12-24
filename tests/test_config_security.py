@@ -1,3 +1,5 @@
+import secrets
+
 import pytest
 from pydantic import ValidationError
 
@@ -46,7 +48,7 @@ def test_production_rejects_debug_mode():
         Settings(
             ENVIRONMENT="production",
             DEBUG=True,
-            JWT_SECRET_KEY="a" * 48,
+            JWT_SECRET_KEY=secrets.token_urlsafe(48),
         )
 
 
