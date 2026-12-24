@@ -1,4 +1,5 @@
 
+import logging
 import uuid
 
 from sqlalchemy import select
@@ -14,8 +15,14 @@ from backend.services.document_processing import (
 )
 from backend.services.document_storage import (
     save_document,
-    delete_document
+    delete_document,
+    stage_document_deletion,
+    restore_staged_document,
+    finalize_staged_document_deletion
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 def upload_document(
@@ -133,6 +140,7 @@ def remove_user_document(
     )
 
     stored_filename = document.stored_filename
+    staged_filename = stage_document_deletion(stored_filename)
 
     try:
         db.delete(document)
@@ -140,6 +148,30 @@ def remove_user_document(
 
     except Exception:
         db.rollback()
+
+        if staged_filename is not None:
+            try:
+                restore_staged_document(
+                    staged_filename,
+                    stored_filename
+                )
+            except OSError:
+                logger.exception(
+                    "Failed to restore staged document %s after database "
+                    "deletion failed.",
+                    staged_filename
+                )
+
         raise
 
-    delete_document(stored_filename)
+    if staged_filename is not None:
+        try:
+            finalize_staged_document_deletion(staged_filename)
+        except OSError:
+            # The database row is already deleted. Keep the staged filename
+            # hidden and log it for operational cleanup rather than returning
+            # an error that would imply the deletion was rolled back.
+            logger.exception(
+                "Document row was deleted, but staged file cleanup failed: %s",
+                staged_filename
+            )

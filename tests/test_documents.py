@@ -3,10 +3,16 @@ import io
 import uuid
 
 import pymupdf
+import pytest
 from fastapi.testclient import TestClient
 
+from conftest import TestSessionLocal
 from backend.api.main import app
 from backend.core.config import settings
+from backend.database.models.document import Document
+from backend.database.models.user import User
+from backend.services.documents import remove_user_document
+from backend.services.document_storage import STORAGE_DIR
 
 
 client = TestClient(app)
@@ -300,6 +306,12 @@ def test_delete_document():
 
     document_id = upload.json()["id"]
 
+    db = TestSessionLocal()
+    document = db.get(Document, uuid.UUID(document_id))
+    stored_path = STORAGE_DIR / document.stored_filename
+    assert stored_path.exists()
+    db.close()
+
     response = client.delete(
         f"{API_PREFIX}/documents/{document_id}",
         headers={"Authorization": f"Bearer {token}"}
@@ -307,6 +319,7 @@ def test_delete_document():
 
     assert response.status_code == 200
     assert response.json()["document_id"] == document_id
+    assert not stored_path.exists()
 
     retrieval = client.get(
         f"{API_PREFIX}/documents/{document_id}",
@@ -314,6 +327,43 @@ def test_delete_document():
     )
 
     assert retrieval.status_code == 404
+
+
+def test_delete_restores_file_when_database_commit_fails(monkeypatch):
+    token = create_test_user()
+
+    upload = client.post(
+        f"{API_PREFIX}/documents/upload",
+        headers={"Authorization": f"Bearer {token}"},
+        files={
+            "file": (
+                "restore.txt",
+                b"Document must be restored after failed deletion.",
+                "text/plain"
+            )
+        }
+    )
+
+    document_id = uuid.UUID(upload.json()["id"])
+
+    db = TestSessionLocal()
+    document = db.get(Document, document_id)
+    user = db.get(User, document.owner_id)
+    stored_path = STORAGE_DIR / document.stored_filename
+    assert stored_path.exists()
+
+    def fail_commit():
+        raise RuntimeError("Simulated database commit failure.")
+
+    monkeypatch.setattr(db, "commit", fail_commit)
+
+    with pytest.raises(RuntimeError, match="Simulated database commit failure"):
+        remove_user_document(db, user, document_id)
+
+    assert stored_path.exists()
+    assert db.get(Document, document_id) is not None
+    assert not list(STORAGE_DIR.glob("*.deleting"))
+    db.close()
 
 
 def test_document_endpoints_require_authentication():
