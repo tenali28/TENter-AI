@@ -63,7 +63,7 @@ export default function AgentWorkflowsPage({
   const [executionResult, setExecutionResult] =
     useState<ExecutionResult | null>(null);
 
-  const [loadingPlans, setLoadingPlans] = useState(false);
+  const [loadingPlans, setLoadingPlans] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [processingId, setProcessingId] = useState("");
   const [error, setError] = useState("");
@@ -82,9 +82,6 @@ export default function AgentWorkflowsPage({
 
   const loadPendingPlans = useCallback(async () => {
     if (!token) return;
-
-    setLoadingPlans(true);
-    setError("");
 
     try {
       const response = await fetch(`${apiBaseUrl}/agents/pending`, {
@@ -607,7 +604,11 @@ export default function AgentWorkflowsPage({
           </div>
           <button
             className="agent-action execute"
-            onClick={loadPendingPlans}
+            onClick={() => {
+              setLoadingPlans(true);
+              setError("");
+              void loadPendingPlans();
+            }}
             disabled={loadingPlans}
           >
             {loadingPlans ? "Refreshing..." : "↻ Refresh"}
