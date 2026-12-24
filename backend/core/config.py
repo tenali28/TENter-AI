@@ -1,4 +1,5 @@
-﻿from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -10,7 +11,7 @@ class Settings(BaseSettings):
     )
 
     ENVIRONMENT: str = "development"
-    DEBUG: bool = True
+    DEBUG: bool = False
     API_PREFIX: str = "/api/v1"
 
     CORS_ORIGINS: str = (
@@ -45,6 +46,30 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @model_validator(mode="after")
+    def validate_production_security(self) -> "Settings":
+        if self.ENVIRONMENT.strip().lower() != "production":
+            return self
+
+        secret = self.JWT_SECRET_KEY.strip()
+        placeholder_prefixes = ("replace_", "your_", "changeme")
+
+        if (
+            len(secret.encode("utf-8")) < 32
+            or secret.lower().startswith(placeholder_prefixes)
+        ):
+            raise ValueError(
+                "Production requires a JWT_SECRET_KEY containing "
+                "at least 32 bytes of non-placeholder secret material."
+            )
+
+        if self.DEBUG:
+            raise ValueError(
+                "DEBUG must be false when ENVIRONMENT is production."
+            )
+
+        return self
 
 
 settings = Settings()
