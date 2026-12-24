@@ -1,75 +1,65 @@
-# React + TypeScript + Vite
+# TENter AI Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React + TypeScript frontend powered by Vite.
 
-Currently, two official plugins are available:
+## Requirements
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Node.js compatible with the Vite version in `package.json`
+- npm
+- TENter AI backend running locally or a reachable deployed API
 
-## React Compiler
+## Local development
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+1. Install dependencies:
 
-## Expanding the ESLint configuration
+   ```bash
+   npm install
+   ```
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+2. Create a local environment file:
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+   ```bash
+   cp .env.example .env.local
+   ```
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+   On Windows PowerShell, use:
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+   ```powershell
+   Copy-Item .env.example .env.local
+   ```
 
+3. Set `VITE_API_BASE_URL` in `.env.local` to the backend API base URL. The example file uses `http://localhost:8000/api/v1`, which matches the usual local FastAPI development address.
+
+4. Start the frontend:
+
+   ```bash
+   npm run dev
+   ```
+
+## Environment configuration
+
+| Variable | Purpose |
+| --- | --- |
+| `VITE_API_BASE_URL` | Backend API base URL, including the `/api/v1` prefix |
+
+If `VITE_API_BASE_URL` is not set, development uses `http://localhost:8000/api/v1` and production builds fall back to the existing TENter AI Render API URL.
+
+For a production frontend host, set `VITE_API_BASE_URL` in that host's build-time environment variables. Vite embeds `VITE_*` values into the client bundle, so never put passwords, signing keys, private tokens or other secrets in this variable.
+
+The backend must allow the deployed frontend origin through its CORS configuration.
+
+## Quality checks
+
+Run these from the `frontend` directory:
+
+```bash
+npm run lint
+npm run build
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+## Available scripts
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
-```
+- `npm run dev` — start the Vite development server
+- `npm run build` — run TypeScript project checks and create a production build
+- `npm run lint` — run ESLint
+- `npm run preview` — preview the production build locally
