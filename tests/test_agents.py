@@ -15,7 +15,7 @@ from backend.core.config import settings
 from backend.database.base import Base
 from backend.database.models import User
 from backend.database.session import get_db
-from backend.api.routes import agents as agent_routes
+from backend.services import agent_service
 
 from ai_engine.agents.execution_manager import (
     SUPPORTED_ACTION_TYPES,
@@ -138,7 +138,7 @@ def generate_mock_plan(monkeypatch, action_type="incident.create"):
         return plan
 
     monkeypatch.setattr(
-        agent_routes,
+        agent_service,
         "generate_plan",
         mock_plan,
     )
