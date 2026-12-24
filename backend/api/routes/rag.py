@@ -1,3 +1,4 @@
+import logging
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -15,6 +16,8 @@ from ai_engine.rag.answer_question import (
 from backend.authentication.dependencies import get_current_user
 from backend.database.models.user import User
 
+
+logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
@@ -148,14 +151,22 @@ def ask_question(
             "model": DEFAULT_MODEL,
         }
 
-    except FileNotFoundError as error:
+    except FileNotFoundError:
+        logger.exception(
+            "RAG knowledge-base files are missing for source '%s'.",
+            payload.source
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(error)
+            detail="The knowledge base is temporarily unavailable."
         )
 
-    except RuntimeError as error:
+    except RuntimeError:
+        logger.exception(
+            "RAG processing failed for source '%s'.",
+            payload.source
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(error)
+            detail="The RAG service is temporarily unavailable."
         )
