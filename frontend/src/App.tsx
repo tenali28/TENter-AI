@@ -8,8 +8,7 @@ import Landing from "./Landing";
 import DocumentsPage from "./DocumentsPage";
 import IncidentAnalyticsPage from "./IncidentAnalyticsPage";
 import AgentWorkflowsPage from "./AgentWorkflowsPage";
-
-const API_BASE_URL = "https://tenter-ai-backend.onrender.com/api/v1";
+import { API_BASE_URL } from "./config";
 
 type User = {
   id: string;
