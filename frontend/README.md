@@ -1,75 +1,136 @@
-# React + TypeScript + Vite
+# TENter AI — Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The frontend for **TENter AI**, an AI-powered application for document processing, retrieval-augmented generation (RAG), incident analytics, and agent workflow management.
 
-Currently, two official plugins are available:
+Built with React, TypeScript, and Vite.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Tech Stack
 
-## React Compiler
+- React
+- TypeScript
+- Vite
+- ESLint
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Project Structure
 
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```text
+frontend/
+├── public/
+├── src/
+│   ├── components/
+│   ├── App.tsx
+│   ├── config.ts
+│   └── ...
+├── .env.example
+├── index.html
+├── package.json
+└── README.md
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+The source tree may contain additional pages, components, styles, and utilities.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Prerequisites
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+- Node.js (a current supported LTS release is recommended)
+- npm
+- Access to a running TENter AI backend
 
+## Getting Started
+
+### 1. Navigate to the frontend directory
+
+```bash
+cd frontend
 ```
+
+### 2. Install dependencies
+
+```bash
+npm install
+```
+
+### 3. Configure the backend URL
+
+The frontend supports an optional `VITE_API_BASE_URL` environment variable.
+
+Create a local environment file by copying the example:
+
+**PowerShell:**
+
+```powershell
+Copy-Item .env.example .env.local
+```
+
+The example configuration is:
+
+```env
+VITE_API_BASE_URL=http://localhost:8000/api/v1
+```
+
+Change the value if your backend runs at a different address.
+
+Do not commit `.env.local` or place secrets in frontend environment variables. Vite exposes `VITE_` variables to browser-side code.
+
+### 4. Start the development server
+
+```bash
+npm run dev
+```
+
+Open the local URL printed by Vite in your browser.
+
+## Backend API Configuration
+
+The API base URL is centralized in `src/config.ts`.
+
+Default behavior:
+
+| Environment | Default API URL |
+|---|---|
+| Development | `http://localhost:8000/api/v1` |
+| Production | `https://tenter-ai-backend.onrender.com/api/v1` |
+
+You can override either default using `VITE_API_BASE_URL`.
+
+The backend must be running and configured to allow requests from the frontend origin through its CORS settings.
+
+## Available Scripts
+
+Run these commands from the `frontend/` directory.
+
+| Command | Description |
+|---|---|
+| `npm install` | Install project dependencies |
+| `npm run dev` | Start the development server |
+| `npm run lint` | Run ESLint |
+| `npm run build` | Build the production frontend |
+
+## Production Build
+
+To create a production build:
+
+```bash
+npm run build
+```
+
+Vite generates the production output in the `dist/` directory.
+
+The generated files can be deployed using a compatible static hosting service.
+
+## Development Notes
+
+- Keep API configuration centralized in `src/config.ts`.
+- Use environment variables for environment-specific configuration.
+- Never expose backend secrets or private credentials in frontend code.
+- Keep frontend API contracts aligned with the backend.
+- Run linting and production builds before submitting changes.
+
+## Related Repository
+
+Backend and complete project source:
+
+[ TENter AI — GitHub ](https://github.com/tenali28/TENter-AI)
+
+## Project Status
+
+This frontend is under active development. Features, documentation, and deployment configuration may evolve as the project is improved.
